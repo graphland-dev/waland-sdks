@@ -1,0 +1,37 @@
+# Publishes packages/python to PyPI. Start it by hand after a release:
+#   gh workflow run publish-python.yml -R graphland-dev/waland-sdks
+# It needs no token: PyPI trusts this workflow file in this repo.
+name: Publish Python SDK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/python
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Test
+        run: python -m unittest discover -s tests
+        env:
+          PYTHONPATH: src
+      - name: Build
+        run: pipx run build
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: packages/python/dist
