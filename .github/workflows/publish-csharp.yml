@@ -1,0 +1,41 @@
+# Publishes packages/csharp to NuGet. Start it by hand after a release:
+#   gh workflow run publish-csharp.yml -R graphland-dev/waland-sdks
+# It needs no key: NuGet trusts this workflow file in this repo.
+name: Publish C# SDK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/csharp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        run: dotnet run --project tests
+      - name: Build
+        run: dotnet pack src -o dist
+      - name: Log in to NuGet
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: graphland
+      - name: Publish
+        run: dotnet nuget push "dist/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
