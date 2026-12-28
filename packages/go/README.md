@@ -79,7 +79,7 @@ waland.NewClient(apiKey, sessionID, options)
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `ChatID` | Yes | Phone number (`01712345678`, `8801712345678` or `+8801712345678`) or WhatsApp JID (`{number}@s.whatsapp.net`, or `{groupId}@g.us` for a group) |
+| `ChatID` | Yes | Phone number (`01712345678`, `8801712345678` or `+8801712345678`) or a group ID (`{groupId}@g.us`). To answer a webhook message, pass its `chatId` |
 | `Text` | No* | Message body or media caption |
 | `MediaURL` | No* | Public HTTPS URL of media to send |
 | `MediaFilename` | No | Filename override for downloaded media |
@@ -143,7 +143,7 @@ Checks whether a phone number has a WhatsApp account.
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `Number` | Yes | Phone number in any format `ChatID` accepts. Groups are not supported. |
+| `Number` | Yes | Phone number, such as `01712345678` or `+8801712345678`. Groups are not supported. |
 
 ```go
 result, err := client.CheckNumber(ctx, waland.CheckNumberParams{

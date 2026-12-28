@@ -27,6 +27,9 @@ func TestManagerSessions(t *testing.T) {
 	if got.header.Get("Authorization") != "Bearer "+testAPIKey {
 		t.Fatalf("unexpected auth header")
 	}
+	if got.header.Get("User-Agent") != "waland-go/"+sdkVersion {
+		t.Fatalf("unexpected user agent: %s", got.header.Get("User-Agent"))
+	}
 	if created.ID != "session-1" || created.Status != SessionStatusReady {
 		t.Fatalf("unexpected session: %#v", created)
 	}

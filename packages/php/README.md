@@ -65,7 +65,7 @@ new WalandClient($apiKey, $sessionId, $options = [])
 
 | Field            | Required | Description |
 | ---------------- | -------- | ----------- |
-| `chatId`         | Yes      | Phone number (`01712345678`, `8801712345678` or `+8801712345678`) or WhatsApp JID (`{number}@s.whatsapp.net`, or `{groupId}@g.us` for a group) |
+| `chatId`         | Yes      | Phone number (`01712345678`, `8801712345678` or `+8801712345678`) or a group ID (`{groupId}@g.us`). To answer a webhook message, pass its `chatId` |
 | `text`           | No*      | Message body or media caption |
 | `mediaUrl`       | No*      | Public HTTPS URL of media to send |
 | `mediaFilename`  | No       | Filename override for downloaded media |
@@ -130,7 +130,7 @@ A retry gets a `409` while the first request is still running, and a `422` if th
 
 ## `checkNumber($number)`
 
-Checks whether a phone number has a WhatsApp account. Takes any format `chatId` accepts. Groups are not supported.
+Checks whether a phone number has a WhatsApp account. Takes a phone number, such as `01712345678` or `+8801712345678`. Groups are not supported.
 
 ```php
 $result = $client->checkNumber('8801712345678');

@@ -11,6 +11,9 @@ namespace Waland;
  */
 final class Transport
 {
+    /** Must match node/package.json. `sdks:release` checks it. */
+    public const VERSION = '0.2.2';
+
     public const DEFAULT_BASE_URL = 'https://api.waland.dev';
 
     private readonly string $apiKey;
@@ -77,6 +80,7 @@ final class Transport
             [
                 'Authorization' => 'Bearer ' . $this->apiKey,
                 'Accept' => 'application/json',
+                'User-Agent' => 'waland-php/' . self::VERSION,
             ] + $headers,
             $body,
             $this->timeoutSeconds,

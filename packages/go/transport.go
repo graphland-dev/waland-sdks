@@ -14,6 +14,9 @@ import (
 	"time"
 )
 
+// sdkVersion must match node/package.json. `sdks:release` checks it.
+const sdkVersion = "0.2.2"
+
 // transport sends API requests for both Client and Manager.
 type transport struct {
 	apiKey  string
@@ -73,6 +76,7 @@ func (t *transport) do(ctx context.Context, method, path string, payload interfa
 
 	req.Header.Set("Authorization", "Bearer "+t.apiKey)
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "waland-go/"+sdkVersion)
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

@@ -586,6 +586,10 @@ impl Transport {
         let response = request
             .bearer_auth(&self.api_key)
             .header("Accept", "application/json")
+            .header(
+                "User-Agent",
+                concat!("waland-rust/", env!("CARGO_PKG_VERSION")),
+            )
             .send()
             .await
             .map_err(|error| {
@@ -953,6 +957,10 @@ mod tests {
             when.method(POST)
                 .path("/v1/sessions/session-abc123/send")
                 .header_exists("authorization")
+                .header(
+                    "user-agent",
+                    concat!("waland-rust/", env!("CARGO_PKG_VERSION")),
+                )
                 .header("content-type", "application/json")
                 .json_body(serde_json::json!({
                     "chatId": "8801712345678@s.whatsapp.net",

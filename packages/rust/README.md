@@ -71,7 +71,7 @@ Sends text or media.
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `chat_id` | Yes | Phone number (`01712345678`, `8801712345678` or `+8801712345678`) or WhatsApp JID (`{number}@s.whatsapp.net`, or `{groupId}@g.us` for a group) |
+| `chat_id` | Yes | Phone number (`01712345678`, `8801712345678` or `+8801712345678`) or a group ID (`{groupId}@g.us`). To answer a webhook message, pass its `chatId` |
 | `text` | No* | Message body or media caption |
 | `media_url` | No* | Public HTTPS URL of media to send |
 | `media_filename` | No | Filename override for downloaded media |
@@ -151,7 +151,7 @@ Checks whether a phone number has a WhatsApp account.
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `number` | Yes | Phone number in any format `chat_id` accepts. Groups are not supported. |
+| `number` | Yes | Phone number, such as `01712345678` or `+8801712345678`. Groups are not supported. |
 
 ```rust
 let result = client

@@ -5,6 +5,9 @@ import {
   type WalandClientOptions,
 } from "./types.js";
 
+/** Must match package.json. `sdks:release` checks it. */
+export const SDK_VERSION = "0.2.2";
+
 export interface HttpRequest {
   method: "GET" | "POST";
   /** Path after the base URL, with its segments already encoded. */
@@ -36,6 +39,7 @@ export class HttpClient {
         headers: {
           Authorization: `Bearer ${this.apiKey}`,
           Accept: "application/json",
+          "User-Agent": `waland-node/${SDK_VERSION}`,
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
           ...headers,
         },

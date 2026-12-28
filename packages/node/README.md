@@ -66,7 +66,7 @@ new WalandClient(apiKey, sessionId, options?)
 
 | Field            | Required | Description |
 | ---------------- | -------- | ----------- |
-| `chatId`         | Yes      | Phone number (`01712345678`, `8801712345678` or `+8801712345678`) or WhatsApp JID (`{number}@s.whatsapp.net`, or `{groupId}@g.us` for a group) |
+| `chatId`         | Yes      | Phone number (`01712345678`, `8801712345678` or `+8801712345678`) or a group ID (`{groupId}@g.us`). To answer a webhook message, pass its `chatId` |
 | `text`           | No*      | Message body or media caption |
 | `mediaUrl`       | No*      | Public HTTPS URL of media to send |
 | `mediaFilename`  | No       | Filename override for downloaded media |
@@ -138,7 +138,7 @@ Checks whether a phone number has a WhatsApp account.
 
 | Field    | Required | Description |
 | -------- | -------- | ----------- |
-| `number` | Yes      | Phone number in any format `chatId` accepts. Groups are not supported. |
+| `number` | Yes      | Phone number, such as `01712345678` or `+8801712345678`. Groups are not supported. |
 
 ```ts
 const { exists, jid } = await client.checkNumber({ number: "8801712345678" });

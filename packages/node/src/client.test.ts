@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WalandClient } from "./client.js";
 import { WalandError, WalandValidationError } from "./errors.js";
+import { version } from "../package.json";
 
 const API_KEY = "waland_test_key";
 const SESSION_ID = "session-abc123";
@@ -67,6 +68,7 @@ describe("WalandClient", () => {
         headers: expect.objectContaining({
           Authorization: `Bearer ${API_KEY}`,
           "Content-Type": "application/json",
+          "User-Agent": `waland-node/${version}`,
         }),
         body: JSON.stringify({
           chatId: "8801712345678@s.whatsapp.net",

@@ -6,6 +6,7 @@ namespace Waland\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Waland\Transport;
 use Waland\WalandClient;
 use Waland\WalandException;
 use Waland\WalandValidationException;
@@ -32,6 +33,7 @@ final class WalandClientTest extends TestCase
         $this->assertSame($method, $request['method']);
         $this->assertSame(self::SESSION_URL . $path, $request['url']);
         $this->assertSame('Bearer waland_test_key', $request['headers']['Authorization']);
+        $this->assertSame('waland-php/' . Transport::VERSION, $request['headers']['User-Agent']);
         if ($body === null) {
             $this->assertNull($request['body']);
         } else {
