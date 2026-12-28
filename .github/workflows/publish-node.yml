@@ -1,4 +1,5 @@
-# Publishes packages/node to npm. Start it by hand after a release:
+# Publishes packages/node to npm when a version tag such as v1.2.3 is pushed.
+# To start it by hand, for example to retry:
 #   gh workflow run publish-node.yml -R graphland-dev/waland-sdks
 # It needs no token: npm trusts this workflow file in this repo.
 # To test everything without publishing, add: -f dry-run=true
@@ -6,6 +7,8 @@
 name: Publish Node SDK
 
 on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
       dry-run:
@@ -34,6 +37,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check that the tag matches the version
+        if: github.event_name == 'push'
+        run: |
+          version=$(node -p "require('./package.json').version")
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
       # Publishing without a token needs npm 11.5.1 or later, which Node 24 has.
       - uses: actions/setup-node@v4
         with:

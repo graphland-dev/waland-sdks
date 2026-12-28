@@ -1,10 +1,13 @@
-# Publishes packages/rust to crates.io. Start it by hand after a release:
+# Publishes packages/rust to crates.io when a version tag such as v1.2.3 is pushed.
+# To start it by hand, for example to retry:
 #   gh workflow run publish-rust.yml -R graphland-dev/waland-sdks
 # It needs no token: crates.io trusts this workflow file in this repo.
 # To test everything without publishing, add: -f dry-run=true
 name: Publish Rust SDK
 
 on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
       dry-run:
@@ -29,6 +32,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check that the tag matches the version
+        if: github.event_name == 'push'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
       - name: Test
         run: cargo test
       # The tests write a Cargo.lock, which is not in the repo.
