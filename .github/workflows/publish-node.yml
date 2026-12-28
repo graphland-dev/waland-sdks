@@ -2,6 +2,7 @@
 #   gh workflow run publish-node.yml -R graphland-dev/waland-sdks
 # It needs no token: npm trusts this workflow file in this repo.
 # To test everything without publishing, add: -f dry-run=true
+# To publish a test version that customers don't get by default, add: -f beta=0.3.1-beta.0
 name: Publish Node SDK
 
 on:
@@ -11,6 +12,10 @@ on:
         description: Test without publishing
         type: boolean
         default: false
+      beta:
+        description: Test version to publish under the beta tag, such as 0.3.1-beta.0
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -34,6 +39,16 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      - name: Set the beta version
+        if: inputs.beta != ''
+        run: |
+          [[ "$BETA" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]] || { echo "Not a beta version: $BETA"; exit 1; }
+          old=$(node -p "require('./package.json').version")
+          npm version "$BETA" --no-git-tag-version
+          sed -i "s/${old//./\\.}/$BETA/" src/http.ts
+          grep -qF "$BETA" src/http.ts
+        env:
+          BETA: ${{ inputs.beta }}
       - name: Test
         run: npm test
       - name: Check the package
@@ -41,4 +56,6 @@ jobs:
         run: npm --version && npm pack --dry-run
       - name: Publish
         if: ${{ !inputs.dry-run }}
-        run: npm publish
+        run: npm publish --tag "$TAG"
+        env:
+          TAG: ${{ inputs.beta != '' && 'beta' || 'latest' }}
