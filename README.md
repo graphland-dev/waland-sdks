@@ -6,10 +6,10 @@ Official client libraries for the [Waland WhatsApp API](https://api.waland.dev).
 
 | Language | Package | Path |
 |----------|---------|------|
-| Node.js | `waland` | [`packages/node`](./packages/node) |
-| PHP | `waland/waland` | [`packages/php`](./packages/php) |
-| Go | `github.com/graphland-dev/waland-sdks/packages/go` | [`packages/go`](./packages/go) |
-| Rust | `waland` | [`packages/rust`](./packages/rust) |
+| Node.js | `waland` | [`node`](./packages/node) |
+| PHP | `waland/waland` | [`php`](./packages/php) |
+| Go | `github.com/graphland-dev/waland-sdks/packages/go` | [`go`](./packages/go) |
+| Rust | `waland` | [`rust`](./packages/rust) |
 
 ## Credentials
 
@@ -33,7 +33,7 @@ const client = new WalandClient(
 );
 
 await client.sendMessage({
-  chatId: "8801712345678@s.whatsapp.net",
+  chatId: "8801712345678",
   text: "Hello from Waland",
 });
 ```
@@ -53,7 +53,7 @@ $client = new WalandClient(
 );
 
 $client->sendMessage([
-    'chatId' => '8801712345678@s.whatsapp.net',
+    'chatId' => '8801712345678',
     'text' => 'Hello from Waland',
 ]);
 ```
@@ -72,7 +72,7 @@ client, _ := waland.NewClient(
 )
 
 client.SendMessage(context.Background(), waland.SendMessageParams{
-    ChatID: "8801712345678@s.whatsapp.net",
+    ChatID: "8801712345678",
     Text:   "Hello from Waland",
 })
 ```
@@ -95,7 +95,7 @@ async fn main() {
     ).unwrap();
 
     let _ = client.send_message(SendMessageParams {
-        chat_id: "8801712345678@s.whatsapp.net".to_string(),
+        chat_id: "8801712345678".to_string(),
         text: Some("Hello from Waland".to_string()),
         media_url: None,
         media_filename: None,
@@ -103,13 +103,4 @@ async fn main() {
 }
 ```
 
-See [`packages/node/README.md`](./packages/node/README.md), [`packages/php/README.md`](./packages/php/README.md), [`packages/go/README.md`](./packages/go/README.md), and [`packages/rust/README.md`](./packages/rust/README.md) for full API docs.
-
-### PHP development (monorepo)
-
-Root [`composer.json`](./composer.json) is what Packagist indexes. [`packages/php/composer.json`](./packages/php/composer.json) is a copy for working in that directory only.
-
-```bash
-composer install   # repo root
-composer test
-```
+See [Node](./packages/node/README.md), [PHP](./packages/php/README.md), [Go](./packages/go/README.md), and [Rust](./packages/rust/README.md) for everything they can do.

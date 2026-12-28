@@ -19,17 +19,9 @@
       "Waland\\": "packages/php/src/"
     }
   },
-  "autoload-dev": {
-    "psr-4": {
-      "Waland\\Tests\\": "packages/php/tests/"
-    }
-  },
-  "require-dev": {
-    "phpunit/phpunit": "^11.5"
-  },
-  "scripts": {
-    "test": "phpunit"
-  },
   "minimum-stability": "stable",
-  "prefer-stable": true
+  "prefer-stable": true,
+  "support": {
+    "source": "https://github.com/graphland-dev/waland-sdks"
+  }
 }
