@@ -1,0 +1,44 @@
+# Publishes packages/node to npm. Start it by hand after a release:
+#   gh workflow run publish-node.yml -R graphland-dev/waland-sdks
+# It needs no token: npm trusts this workflow file in this repo.
+# To test everything without publishing, add: -f dry-run=true
+name: Publish Node SDK
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Test without publishing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/node
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Publishing without a token needs npm 11.5.1 or later, which Node 24 has.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Test
+        run: npm test
+      - name: Check the package
+        if: inputs.dry-run
+        run: npm --version && npm pack --dry-run
+      - name: Publish
+        if: ${{ !inputs.dry-run }}
+        run: npm publish

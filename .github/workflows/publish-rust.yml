@@ -1,0 +1,44 @@
+# Publishes packages/rust to crates.io. Start it by hand after a release:
+#   gh workflow run publish-rust.yml -R graphland-dev/waland-sdks
+# It needs no token: crates.io trusts this workflow file in this repo.
+# To test everything without publishing, add: -f dry-run=true
+name: Publish Rust SDK
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Test without publishing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/rust
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test
+        run: cargo test
+      # The tests write a Cargo.lock, which is not in the repo.
+      - name: Check the package
+        run: cargo publish --dry-run --allow-dirty
+      - name: Log in to crates.io
+        id: login
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: Publish
+        if: ${{ !inputs.dry-run }}
+        run: cargo publish --allow-dirty
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.login.outputs.token }}
