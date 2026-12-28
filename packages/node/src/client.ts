@@ -1,24 +1,23 @@
-import { WalandError } from "./errors.js";
+import { HttpClient, sessionPath } from "./http.js";
 import {
   validateSendMessageParams,
   validateCheckNumberParams,
   assertNonEmpty,
 } from "./validate.js";
-import {
-  type CheckNumberParams,
-  type CheckNumberResult,
-  DEFAULT_BASE_URL,
-  type SendMessageParams,
-  type SendMessageResult,
-  type WalandApiErrorBody,
-  type WalandClientOptions,
+import type {
+  CheckNumberParams,
+  CheckNumberResult,
+  ReverseOtp,
+  SendMessageParams,
+  SendMessageResult,
+  StartReverseOtpParams,
+  StartReverseOtpResult,
+  WalandClientOptions,
 } from "./types.js";
 
 export class WalandClient {
-  private readonly apiKey: string;
   private readonly sessionId: string;
-  private readonly baseUrl: string;
-  private readonly timeoutMs: number;
+  private readonly http: HttpClient;
 
   constructor(
     apiKey: string,
@@ -28,17 +27,14 @@ export class WalandClient {
     assertNonEmpty(apiKey, "apiKey");
     assertNonEmpty(sessionId, "sessionId");
 
-    this.apiKey = apiKey.trim();
     this.sessionId = sessionId.trim();
-    this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "");
-    this.timeoutMs = options.timeoutMs ?? 30_000;
+    this.http = new HttpClient(apiKey, options);
   }
 
   async sendMessage(params: SendMessageParams): Promise<SendMessageResult> {
     validateSendMessageParams(params);
 
-    const url = `${this.baseUrl}/v1/sessions/${encodeURIComponent(this.sessionId)}/send`;
-    const body: Record<string, string> = {
+    const body: Record<string, unknown> = {
       chatId: params.chatId.trim(),
     };
 
@@ -52,42 +48,28 @@ export class WalandClient {
     if (params.mediaFilename?.trim()) {
       body.mediaFilename = params.mediaFilename.trim();
     }
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
-
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${this.apiKey}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
-        throw new WalandError({
-          statusCode: 408,
-          message: `Request timed out after ${this.timeoutMs}ms`,
-          error: "Request Timeout",
-        });
-      }
-      throw error;
-    } finally {
-      clearTimeout(timeout);
+    if (params.location) {
+      body.location = params.location;
+    }
+    if (params.contact) {
+      body.contact = params.contact;
+    }
+    if (params.poll) {
+      body.poll = params.poll;
+    }
+    if (params.replyTo?.trim()) {
+      body.replyTo = params.replyTo.trim();
     }
 
-    const payload = await parseJsonBody(response);
-
-    if (!response.ok) {
-      throw new WalandError(normalizeErrorBody(response.status, payload));
-    }
-
-    return payload as SendMessageResult;
+    return this.http.request<SendMessageResult>({
+      method: "POST",
+      path: `${sessionPath(this.sessionId)}/send`,
+      body,
+      headers:
+        params.idempotencyKey === undefined
+          ? undefined
+          : { "Idempotency-Key": params.idempotencyKey.trim() },
+    });
   }
 
   async checkNumber(
@@ -97,89 +79,34 @@ export class WalandClient {
       typeof params === "string" ? { number: params } : { ...params };
     validateCheckNumberParams(normalized);
 
-    const url = `${this.baseUrl}/v1/sessions/${encodeURIComponent(this.sessionId)}/check-number`;
-    const body = { number: normalized.number.trim() };
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
-
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + this.apiKey,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
-        throw new WalandError({
-          statusCode: 408,
-          message: `Request timed out after ${this.timeoutMs}ms`,
-          error: "Request Timeout",
-        });
-      }
-      throw error;
-    } finally {
-      clearTimeout(timeout);
-    }
-
-    const payload = await parseJsonBody(response);
-
-    if (!response.ok) {
-      throw new WalandError(normalizeErrorBody(response.status, payload));
-    }
-
-    return payload as CheckNumberResult;
-  }
-}
-
-async function parseJsonBody(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (!text) {
-    return {};
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return {
-      statusCode: response.status,
-      message: text,
-      error: response.statusText || "Error",
-    };
-  }
-}
-
-function normalizeErrorBody(
-  status: number,
-  payload: unknown,
-): WalandApiErrorBody {
-  if (payload && typeof payload === "object" && "statusCode" in payload) {
-    const body = payload as WalandApiErrorBody;
-    return {
-      statusCode: body.statusCode ?? status,
-      message: body.message ?? responseStatusMessage(status),
-      error: body.error,
-    };
+    return this.http.request<CheckNumberResult>({
+      method: "POST",
+      path: `${sessionPath(this.sessionId)}/check-whatsapp-number`,
+      body: { phone: normalized.number.trim() },
+    });
   }
 
-  return {
-    statusCode: status,
-    message:
-      typeof payload === "object" &&
-      payload !== null &&
-      "message" in payload &&
-      typeof (payload as { message: unknown }).message === "string"
-        ? (payload as { message: string }).message
-        : responseStatusMessage(status),
-    error: "Error",
-  };
-}
+  /** Start a verification that the user completes by sending you a WhatsApp message. */
+  async startReverseOtp(
+    params: StartReverseOtpParams,
+  ): Promise<StartReverseOtpResult> {
+    assertNonEmpty(params.brandIdentifier, "brandIdentifier");
+    assertNonEmpty(params.expectedPhone, "expectedPhone");
 
-function responseStatusMessage(status: number): string {
-  return `Request failed with status ${status}`;
+    return this.http.request<StartReverseOtpResult>({
+      method: "POST",
+      path: `${sessionPath(this.sessionId)}/reverse-otp`,
+      body: params,
+    });
+  }
+
+  /** Get a verification's status. The API allows one check every 2 seconds. */
+  async getReverseOtp(id: string): Promise<ReverseOtp> {
+    assertNonEmpty(id, "id");
+
+    return this.http.request<ReverseOtp>({
+      method: "GET",
+      path: `${sessionPath(this.sessionId)}/reverse-otp/${encodeURIComponent(id.trim())}`,
+    });
+  }
 }

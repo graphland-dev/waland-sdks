@@ -41,7 +41,7 @@ func TestSendTextMessage(t *testing.T) {
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write([]byte(`{"id":"log-id","sessionId":"session-abc123","organizationId":"org-id","chatId":"8801712345678@s.whatsapp.net","text":"Hello","mediaUrl":null,"status":"sent","messageId":"wa-msg-id","error":null,"createdAt":"2026-05-24T10:00:00.000Z"}`))
+		_, _ = w.Write([]byte(`{"id":"log-id","sessionId":"session-abc123","organizationId":"org-id","chatId":"8801712345678@s.whatsapp.net","type":"text","text":"Hello","mediaUrl":null,"status":"sent","messageId":"wa-msg-id","error":null,"deliveredAt":"2026-05-24T10:00:01.000Z","readAt":null,"createdAt":"2026-05-24T10:00:00.000Z"}`))
 	}))
 	defer server.Close()
 
@@ -66,6 +66,9 @@ func TestSendTextMessage(t *testing.T) {
 	}
 	if result.Status != SmsLogStatusSent {
 		t.Fatalf("unexpected status: %s", result.Status)
+	}
+	if result.Type != MessageTypeText || result.DeliveredAt == nil || result.ReadAt != nil {
+		t.Fatalf("unexpected type or receipts: %#v", result)
 	}
 }
 
@@ -103,16 +106,13 @@ func TestSendMediaMessage(t *testing.T) {
 	}
 }
 
-func TestRejectsInvalidChatID(t *testing.T) {
+func TestRejectsEmptyChatID(t *testing.T) {
 	client, _ := NewClient(testAPIKey, testSessionID, nil)
 
 	_, err := client.SendMessage(context.Background(), SendMessageParams{
-		ChatID: "not-a-jid",
+		ChatID: " ",
 		Text:   "Hi",
 	})
-	if err == nil {
-		t.Fatalf("expected validation error")
-	}
 	if _, ok := err.(*ValidationError); !ok {
 		t.Fatalf("expected ValidationError, got %T", err)
 	}
@@ -166,7 +166,7 @@ func TestCheckNumber(t *testing.T) {
 	var gotBody map[string]interface{}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/sessions/session-abc123/check-number" {
+		if r.URL.Path != "/v1/sessions/session-abc123/check-whatsapp-number" {
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
 
@@ -175,7 +175,7 @@ func TestCheckNumber(t *testing.T) {
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"number":"8801712345678","chatId":"8801712345678@s.whatsapp.net","jid":"8801712345678@s.whatsapp.net","exists":true}`))
+		_, _ = w.Write([]byte(`{"jid":"8801712345678@s.whatsapp.net","exists":true}`))
 	}))
 	defer server.Close()
 
@@ -185,7 +185,7 @@ func TestCheckNumber(t *testing.T) {
 		t.Fatalf("CheckNumber failed: %v", err)
 	}
 
-	if gotBody["number"] != "8801712345678" {
+	if gotBody["phone"] != "8801712345678" {
 		t.Fatalf("unexpected request body: %#v", gotBody)
 	}
 	if result.Exists == nil || !*result.Exists {
@@ -202,5 +202,142 @@ func TestCheckNumberRequiresNumber(t *testing.T) {
 	}
 	if _, ok := err.(*ValidationError); !ok {
 		t.Fatalf("expected ValidationError, got %T", err)
+	}
+}
+
+// recordedRequest is what a recording server last received.
+type recordedRequest struct {
+	method string
+	path   string
+	header http.Header
+	body   string
+}
+
+func newRecordingServer(t *testing.T, response string) (*recordedRequest, *ClientOptions) {
+	t.Helper()
+
+	got := &recordedRequest{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		*got = recordedRequest{method: r.Method, path: r.URL.EscapedPath(), header: r.Header, body: string(body)}
+		_, _ = w.Write([]byte(response))
+	}))
+	t.Cleanup(server.Close)
+
+	return got, &ClientOptions{BaseURL: server.URL}
+}
+
+func (r *recordedRequest) expect(t *testing.T, method, path, body string) {
+	t.Helper()
+
+	if r.method != method || r.path != path {
+		t.Fatalf("unexpected request: %s %s", r.method, r.path)
+	}
+	if r.body != body {
+		t.Fatalf("unexpected body: %s", r.body)
+	}
+}
+
+func TestSendMessageContent(t *testing.T) {
+	cases := map[string]struct {
+		params SendMessageParams
+		body   string
+	}{
+		"local phone": {
+			SendMessageParams{ChatID: "01712345678", Text: "Hi"},
+			`{"chatId":"01712345678","text":"Hi"}`,
+		},
+		"international phone": {
+			SendMessageParams{ChatID: "+8801712345678", Text: "Hi"},
+			`{"chatId":"+8801712345678","text":"Hi"}`,
+		},
+		"location": {
+			SendMessageParams{ChatID: "01712345678", Location: &MessageLocation{Latitude: 23.5, Name: "Gulshan"}},
+			`{"chatId":"01712345678","location":{"latitude":23.5,"longitude":0,"name":"Gulshan"}}`,
+		},
+		"contact": {
+			SendMessageParams{ChatID: "01712345678", Contact: &MessageContact{Name: "Support", Phone: "01812345678"}},
+			`{"chatId":"01712345678","contact":{"name":"Support","phone":"01812345678"}}`,
+		},
+		"poll reply": {
+			SendMessageParams{ChatID: "01712345678", Poll: &MessagePoll{Question: "When?", Options: []string{"AM", "PM"}}, ReplyTo: "88017@s.whatsapp.net_3EB0"},
+			`{"chatId":"01712345678","poll":{"question":"When?","options":["AM","PM"]},"replyTo":"88017@s.whatsapp.net_3EB0"}`,
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, options := newRecordingServer(t, `{}`)
+			client, _ := NewClient(testAPIKey, testSessionID, options)
+
+			if _, err := client.SendMessage(context.Background(), tc.params); err != nil {
+				t.Fatalf("SendMessage failed: %v", err)
+			}
+
+			got.expect(t, http.MethodPost, "/v1/sessions/session-abc123/send", tc.body)
+			if _, ok := got.header["Idempotency-Key"]; ok {
+				t.Fatalf("unexpected Idempotency-Key header")
+			}
+		})
+	}
+}
+
+func TestRejectsMoreThanOneContentKind(t *testing.T) {
+	client, _ := NewClient(testAPIKey, testSessionID, nil)
+
+	_, err := client.SendMessage(context.Background(), SendMessageParams{
+		ChatID:   "01712345678",
+		Text:     "Hi",
+		Location: &MessageLocation{},
+	})
+	if _, ok := err.(*ValidationError); !ok {
+		t.Fatalf("expected ValidationError, got %T", err)
+	}
+}
+
+func TestIdempotencyKey(t *testing.T) {
+	got, options := newRecordingServer(t, `{}`)
+	client, _ := NewClient(testAPIKey, testSessionID, options)
+	params := SendMessageParams{ChatID: "01712345678", Text: "Hi", IdempotencyKey: "order-42"}
+
+	if _, err := client.SendMessage(context.Background(), params); err != nil {
+		t.Fatalf("SendMessage failed: %v", err)
+	}
+	if key := got.header.Get("Idempotency-Key"); key != "order-42" {
+		t.Fatalf("unexpected Idempotency-Key: %q", key)
+	}
+	got.expect(t, http.MethodPost, "/v1/sessions/session-abc123/send", `{"chatId":"01712345678","text":"Hi"}`)
+
+	params.IdempotencyKey = " "
+	if _, err := client.SendMessage(context.Background(), params); err == nil {
+		t.Fatalf("expected validation error for a blank key")
+	}
+}
+
+func TestReverseOTP(t *testing.T) {
+	got, options := newRecordingServer(t, `{"id":"otp-1","status":"verified","waLink":"https://wa.me/1","phone":"8801712345678","failureReason":null}`)
+	client, _ := NewClient(testAPIKey, testSessionID, options)
+
+	started, err := client.StartReverseOTP(context.Background(), StartReverseOTPParams{
+		BrandIdentifier: "Acme",
+		Lang:            OTPLangEN,
+		ExpectedPhone:   "8801712345678",
+		Reference:       "login-829",
+	})
+	if err != nil {
+		t.Fatalf("StartReverseOTP failed: %v", err)
+	}
+	got.expect(t, http.MethodPost, "/v1/sessions/session-abc123/reverse-otp", `{"brandIdentifier":"Acme","lang":"en","expectedPhone":"8801712345678","reference":"login-829"}`)
+	if started.WaLink != "https://wa.me/1" {
+		t.Fatalf("unexpected result: %#v", started)
+	}
+
+	status, err := client.GetReverseOTP(context.Background(), "otp-1")
+	if err != nil {
+		t.Fatalf("GetReverseOTP failed: %v", err)
+	}
+	got.expect(t, http.MethodGet, "/v1/sessions/session-abc123/reverse-otp/otp-1", "")
+	if status.Status != ReverseOTPStatusVerified || status.Phone == nil || status.FailureReason != nil {
+		t.Fatalf("unexpected status: %#v", status)
 	}
 }

@@ -10,17 +10,18 @@ const successBody = {
   sessionId: SESSION_ID,
   organizationId: "org-id",
   chatId: "8801712345678@s.whatsapp.net",
+  type: "text" as const,
   text: "Hello",
   mediaUrl: null,
   status: "sent" as const,
   messageId: "wa-msg-id",
   error: null,
+  deliveredAt: null,
+  readAt: null,
   createdAt: "2026-05-24T10:00:00.000Z",
 };
 
 const checkNumberBody = {
-  number: "8801712345678",
-  chatId: "8801712345678@s.whatsapp.net",
   jid: "8801712345678@s.whatsapp.net",
   exists: true,
 };
@@ -98,19 +99,80 @@ describe("WalandClient", () => {
     );
   });
 
-  it("rejects invalid chatId", async () => {
+  it.each(["01712345678", "8801712345678", "+8801712345678", "123-456@g.us"])(
+    "passes chatId %s to the API unchanged",
+    async (chatId) => {
+      const client = new WalandClient(API_KEY, SESSION_ID);
+
+      await client.sendMessage({ chatId, text: "Hi" });
+
+      expect(fetch).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          body: JSON.stringify({ chatId, text: "Hi" }),
+        }),
+      );
+    },
+  );
+
+  it("rejects empty chatId", async () => {
     const client = new WalandClient(API_KEY, SESSION_ID);
 
     await expect(
-      client.sendMessage({ chatId: "not-a-jid", text: "Hi" }),
+      client.sendMessage({ chatId: "  ", text: "Hi" }),
     ).rejects.toThrow(WalandValidationError);
   });
 
-  it("rejects when neither text nor mediaUrl is provided", async () => {
+  it.each([
+    { location: { latitude: 23.78, longitude: 90.41, name: "Gulshan" } },
+    { contact: { name: "Support", phone: "+8801712345678" } },
+    { poll: { question: "When?", options: ["Morning", "Evening"] } },
+  ])("sends %o as a reply", async (content) => {
     const client = new WalandClient(API_KEY, SESSION_ID);
+    const replyTo = "8801712345678@s.whatsapp.net_3EB0C767";
 
+    await client.sendMessage({ chatId: "01712345678", ...content, replyTo });
+
+    expect(fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        body: JSON.stringify({ chatId: "01712345678", ...content, replyTo }),
+      }),
+    );
+  });
+
+  it("rejects no content and more than one kind of content", async () => {
+    const client = new WalandClient(API_KEY, SESSION_ID);
+    const chatId = "01712345678";
+
+    await expect(client.sendMessage({ chatId })).rejects.toThrow(
+      WalandValidationError,
+    );
     await expect(
-      client.sendMessage({ chatId: "8801712345678@s.whatsapp.net" }),
+      client.sendMessage({
+        chatId,
+        text: "Hi",
+        location: { latitude: 0, longitude: 0 },
+      }),
+    ).rejects.toThrow(WalandValidationError);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("sends the idempotency key as a header only", async () => {
+    const client = new WalandClient(API_KEY, SESSION_ID);
+    const message = { chatId: "01712345678", text: "Hi" };
+
+    await client.sendMessage({ ...message, idempotencyKey: "order-42" });
+
+    expect(fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        headers: expect.objectContaining({ "Idempotency-Key": "order-42" }),
+        body: JSON.stringify(message),
+      }),
+    );
+    await expect(
+      client.sendMessage({ ...message, idempotencyKey: " " }),
     ).rejects.toThrow(WalandValidationError);
   });
 
@@ -153,10 +215,10 @@ describe("WalandClient", () => {
 
     expect(result).toEqual(checkNumberBody);
     expect(fetch).toHaveBeenCalledWith(
-      "https://api.waland.dev/v1/sessions/session-abc123/check-number",
+      "https://api.waland.dev/v1/sessions/session-abc123/check-whatsapp-number",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ number: "8801712345678" }),
+        body: JSON.stringify({ phone: "8801712345678" }),
       }),
     );
   });
@@ -165,6 +227,40 @@ describe("WalandClient", () => {
     const client = new WalandClient(API_KEY, SESSION_ID);
 
     await expect(client.checkNumber({ number: "  " })).rejects.toThrow(
+      WalandValidationError,
+    );
+  });
+
+  it("starts a reverse OTP", async () => {
+    const client = new WalandClient(API_KEY, SESSION_ID);
+    const params = {
+      brandIdentifier: "Acme",
+      lang: "en" as const,
+      expectedPhone: "8801712345678",
+      reference: "login-829",
+    };
+
+    await client.startReverseOtp(params);
+
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api.waland.dev/v1/sessions/session-abc123/reverse-otp",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify(params),
+      }),
+    );
+  });
+
+  it("gets a reverse OTP without a body", async () => {
+    const client = new WalandClient(API_KEY, SESSION_ID);
+
+    await client.getReverseOtp("otp-1");
+
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api.waland.dev/v1/sessions/session-abc123/reverse-otp/otp-1",
+      expect.objectContaining({ method: "GET", body: undefined }),
+    );
+    await expect(client.getReverseOtp("")).rejects.toThrow(
       WalandValidationError,
     );
   });

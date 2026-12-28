@@ -31,9 +31,5 @@
     "test": "phpunit"
   },
   "minimum-stability": "stable",
-  "prefer-stable": true,
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/graphland-dev/waland-sdks.git"
-  }
+  "prefer-stable": true
 }

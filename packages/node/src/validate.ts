@@ -1,8 +1,6 @@
 import { WalandValidationError } from "./errors.js";
 import type { CheckNumberParams, SendMessageParams } from "./types.js";
 
-const CHAT_ID_PATTERN = /^[^@\s]+@(s\.whatsapp\.net|g\.us)$/;
-
 export function assertNonEmpty(value: string, field: string): void {
   if (!value?.trim()) {
     throw new WalandValidationError(`${field} is required`);
@@ -12,17 +10,20 @@ export function assertNonEmpty(value: string, field: string): void {
 export function validateSendMessageParams(params: SendMessageParams): void {
   assertNonEmpty(params.chatId, "chatId");
 
-  if (!CHAT_ID_PATTERN.test(params.chatId.trim())) {
-    throw new WalandValidationError(
-      "chatId must be a WhatsApp JID, e.g. 8801712345678@s.whatsapp.net or {groupId}@g.us",
-    );
-  }
-
   const text = params.text?.trim();
   const mediaUrl = params.mediaUrl?.trim();
 
-  if (!text && !mediaUrl) {
-    throw new WalandValidationError("Either text or mediaUrl must be provided");
+  const kinds = [
+    text || mediaUrl,
+    params.location,
+    params.contact,
+    params.poll,
+  ].filter(Boolean);
+
+  if (kinds.length !== 1) {
+    throw new WalandValidationError(
+      "Provide exactly one of: text and/or mediaUrl, location, contact, or poll",
+    );
   }
 
   if (mediaUrl) {
@@ -41,6 +42,10 @@ export function validateSendMessageParams(params: SendMessageParams): void {
 
   if (params.mediaFilename !== undefined && !params.mediaFilename.trim()) {
     throw new WalandValidationError("mediaFilename cannot be empty");
+  }
+
+  if (params.idempotencyKey !== undefined && !params.idempotencyKey.trim()) {
+    throw new WalandValidationError("idempotencyKey cannot be empty");
   }
 }
 

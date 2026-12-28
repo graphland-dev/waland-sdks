@@ -1,6 +1,6 @@
 {
   "name": "waland",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Official Node.js SDK for the Waland WhatsApp API",
   "author": "Waland <hi@waland.com>",
   "type": "module",
@@ -47,7 +47,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/waland-dev/waland-sdk.git",
+    "url": "git+https://github.com/graphland-dev/waland-sdks.git",
     "directory": "packages/node"
   }
 }

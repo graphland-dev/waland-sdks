@@ -39,7 +39,7 @@ const client = new WalandClient(
 );
 
 const result = await client.sendMessage({
-  chatId: "8801712345678@s.whatsapp.net",
+  chatId: "8801712345678",
   text: "Hello from Waland",
 });
 
@@ -64,39 +64,136 @@ new WalandClient(apiKey, sessionId, options?)
 ## `sendMessage(params)`
 
 
-| Field           | Required | Description                                                              |
-| --------------- | -------- | ------------------------------------------------------------------------ |
-| `chatId`        | Yes      | WhatsApp JID: `{number}@s.whatsapp.net` (DM) or `{groupId}@g.us` (group) |
-| `text`          | No*      | Message body or media caption                                            |
-| `mediaUrl`      | No*      | Public HTTPS URL of media to send                                        |
-| `mediaFilename` | No       | Filename override for downloaded media                                   |
+| Field            | Required | Description |
+| ---------------- | -------- | ----------- |
+| `chatId`         | Yes      | Phone number (`01712345678`, `8801712345678` or `+8801712345678`) or WhatsApp JID (`{number}@s.whatsapp.net`, or `{groupId}@g.us` for a group) |
+| `text`           | No*      | Message body or media caption |
+| `mediaUrl`       | No*      | Public HTTPS URL of media to send |
+| `mediaFilename`  | No       | Filename override for downloaded media |
+| `location`       | No*      | `{ latitude, longitude, name?, address? }` |
+| `contact`        | No*      | `{ name, phone, organization? }` |
+| `poll`           | No*      | `{ question, options, allowMultipleAnswers? }` with 2 to 12 options |
+| `replyTo`        | No       | Quote an earlier message: `messageId` from a send result, or `message.id` from a `message.received` webhook |
+| `idempotencyKey` | No       | Unique ID for this message, so that a retry can't send it twice |
 
 
- At least one of `text` or `mediaUrl` must be provided.
+\* Provide exactly one of: `text` and/or `mediaUrl`, `location`, `contact`, or `poll`.
 
-### Media example
+The result includes `type`, `status`, `messageId`, `deliveredAt` and `readAt`.
+
+### Examples
 
 ```ts
 await client.sendMessage({
-  chatId: "8801712345678@s.whatsapp.net",
+  chatId: "8801712345678",
   text: "Check this out",
   mediaUrl: "https://example.com/photo.jpg",
   mediaFilename: "photo.jpg",
 });
+
+await client.sendMessage({
+  chatId: "8801712345678",
+  location: { latitude: 23.7806, longitude: 90.4193, name: "Gulshan branch" },
+});
+
+await client.sendMessage({
+  chatId: "8801712345678",
+  contact: { name: "Support desk", phone: "+8801812345678" },
+});
+
+const poll = await client.sendMessage({
+  chatId: "8801712345678",
+  poll: {
+    question: "When should we deliver?",
+    options: ["Morning", "Evening"],
+  },
+});
+
+if (poll.messageId) {
+  await client.sendMessage({
+    chatId: "8801712345678",
+    text: "Please answer by 5 pm",
+    replyTo: poll.messageId,
+  });
+}
 ```
+
+### Safe retries
+
+If a send times out, you can't tell whether the message went out. Give each message its own key and retry with the same key: within 24 hours the API returns the first result instead of sending again.
+
+```ts
+await client.sendMessage({
+  chatId: "8801712345678",
+  text: "Your order has shipped",
+  idempotencyKey: "order-42-shipped",
+});
+```
+
+A retry gets a `409` while the first request is still running, and a `422` if the key was already used for a different message.
 
 ## `checkNumber(params)`
 
-Checks whether a phone number is available on WhatsApp for the current session.
+Checks whether a phone number has a WhatsApp account.
 
-| Field    | Required | Description                                  |
-| -------- | -------- | -------------------------------------------- |
-| `number` | Yes      | Phone number in international format (digits) |
+| Field    | Required | Description |
+| -------- | -------- | ----------- |
+| `number` | Yes      | Phone number in any format `chatId` accepts. Groups are not supported. |
 
 ```ts
-const result = await client.checkNumber({ number: "8801712345678" });
-console.log(result.exists ?? result.isWhatsApp ?? result.onWhatsApp);
+const { exists, jid } = await client.checkNumber({ number: "8801712345678" });
 ```
+
+## Reverse OTP
+
+The user proves their phone number by sending you a WhatsApp message, instead of receiving a code from you. Open the link on their phone, or show it as a QR code on a computer. It holds the code, so show it only to that user. It expires after 5 minutes.
+
+```ts
+const { id, waLink } = await client.startReverseOtp({
+  brandIdentifier: "Acme",
+  lang: "en", // or "bn"
+  expectedPhone: "8801712345678",
+  reference: "login-829",
+});
+
+// Later, after the user sent the message:
+const { status, phone } = await client.getReverseOtp(id);
+if (status === "verified") {
+  console.log(phone);
+}
+```
+
+`expectedPhone` is the number to confirm, and only that number can verify; `reference` is your own ID, returned unchanged. Check the status at most once every 2 seconds, or use the `reverse_otp.verified` webhook.
+
+## Managing sessions
+
+`WalandManager` connects other people's numbers, for example an agency's clients. It isn't tied to a session, so it needs only an API key, one with the `sessions:manage` permission (and `webhooks:manage` for webhooks).
+
+```ts
+import { WalandClient, WalandManager } from "waland";
+
+const manager = new WalandManager(process.env.WALAND_API_KEY!);
+
+const session = await manager.createSession({ name: "client-a" });
+const link = await manager.createConnectLink(session.id, {
+  expiresInMinutes: 60,
+});
+console.log(link.url); // send this to your client
+
+const webhook = await manager.createWebhook(session.id, {
+  url: "https://example.com/webhooks/waland",
+  events: ["message.received", "session.connected"],
+});
+console.log(webhook.secret);
+
+const { status } = await manager.getSession(session.id);
+```
+
+Your client opens the link and scans the QR code; they don't need an account. The link lasts 30 minutes unless you set 5 to 1440 minutes, and a new link replaces the previous one. The session is connected when its status is `ready`.
+
+The webhook secret is returned only once, so store it. Each delivery has an `X-Waland-Signature` header: `sha256=` followed by the hex HMAC-SHA256 of the raw request body, keyed with that secret.
+
+To send from the new session, use `new WalandClient(apiKey, session.id)` with a key that has the `messages:send` permission.
 
 ## Errors
 

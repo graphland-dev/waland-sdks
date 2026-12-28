@@ -8,11 +8,13 @@ interface HttpClientInterface
 {
     /**
      * @param array<string, string> $headers
+     * @param string|null $body JSON, or null for a request without a body
      */
-    public function post(
+    public function request(
+        string $method,
         string $url,
         array $headers,
-        string $body,
+        ?string $body,
         int $timeoutSeconds,
     ): HttpResponse;
 }

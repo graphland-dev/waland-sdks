@@ -9,36 +9,24 @@ use Waland\HttpResponse;
 
 final class FakeHttpClient implements HttpClientInterface
 {
-    /** @var list<HttpResponse> */
-    private array $responses;
-
-    /** @var list<array{url: string, headers: array<string, string>, body: string}> */
+    /** @var list<array{method: string, url: string, headers: array<string, string>, body: string|null}> */
     public array $requests = [];
 
-    /**
-     * @param list<HttpResponse> $responses
-     */
-    public function __construct(array $responses)
-    {
-        $this->responses = $responses;
+    public function __construct(
+        private readonly string $body = '{"id":"id-1"}',
+        private readonly int $statusCode = 200,
+    ) {
     }
 
-    public function post(
+    public function request(
+        string $method,
         string $url,
         array $headers,
-        string $body,
+        ?string $body,
         int $timeoutSeconds,
     ): HttpResponse {
-        $this->requests[] = [
-            'url' => $url,
-            'headers' => $headers,
-            'body' => $body,
-        ];
+        $this->requests[] = compact('method', 'url', 'headers', 'body');
 
-        if ($this->responses === []) {
-            return new HttpResponse(500, '');
-        }
-
-        return array_shift($this->responses);
+        return new HttpResponse($this->statusCode, $this->body);
     }
 }

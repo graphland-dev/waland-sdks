@@ -4,19 +4,14 @@ declare(strict_types=1);
 
 namespace Waland;
 
+/** Sends messages and verifies phone numbers from one connected WhatsApp account. */
 final class WalandClient
 {
-    public const DEFAULT_BASE_URL = 'https://api.waland.dev';
+    public const DEFAULT_BASE_URL = Transport::DEFAULT_BASE_URL;
 
-    private readonly string $apiKey;
+    private readonly string $sessionPath;
 
-    private readonly string $sessionId;
-
-    private readonly string $baseUrl;
-
-    private readonly int $timeoutSeconds;
-
-    private readonly HttpClientInterface $http;
+    private readonly Transport $transport;
 
     /**
      * @param array{
@@ -25,165 +20,105 @@ final class WalandClient
      *   httpClient?: HttpClientInterface
      * } $options
      */
-    public function __construct(
-        string $apiKey,
-        string $sessionId,
-        array $options = [],
-    ) {
-        MessageValidator::assertNonEmpty($apiKey, 'apiKey');
-        MessageValidator::assertNonEmpty($sessionId, 'sessionId');
+    public function __construct(string $apiKey, string $sessionId, array $options = [])
+    {
+        $this->transport = new Transport($apiKey, $options);
 
-        $this->apiKey = trim($apiKey);
-        $this->sessionId = trim($sessionId);
-        $this->baseUrl = rtrim($options['baseUrl'] ?? self::DEFAULT_BASE_URL, '/');
-        $this->timeoutSeconds = $options['timeoutSeconds'] ?? 30;
-        $this->http = $options['httpClient'] ?? new CurlHttpClient();
+        Validator::assertNonEmpty($sessionId, 'sessionId');
+        $this->sessionPath = Transport::sessionPath($sessionId);
     }
 
     /**
+     * Provide exactly one of: text and/or mediaUrl, location, contact, or poll.
+     *
      * @param array{
      *   chatId: string,
      *   text?: string|null,
      *   mediaUrl?: string|null,
-     *   mediaFilename?: string|null
+     *   mediaFilename?: string|null,
+     *   location?: array{latitude: float, longitude: float, name?: string, address?: string}|null,
+     *   contact?: array{name: string, phone: string, organization?: string}|null,
+     *   poll?: array{question: string, options: list<string>, allowMultipleAnswers?: bool}|null,
+     *   replyTo?: string|null,
+     *   idempotencyKey?: string|null
      * } $params
      *
      * @return array<string, mixed>
      */
     public function sendMessage(array $params): array
     {
-        MessageValidator::validateSendMessage($params);
+        Validator::validateSendMessage($params);
 
-        $body = ['chatId' => trim($params['chatId'])];
-
-        if (isset($params['text']) && trim((string) $params['text']) !== '') {
-            $body['text'] = trim((string) $params['text']);
+        $body = [];
+        foreach (['chatId', 'text', 'mediaUrl', 'mediaFilename', 'replyTo'] as $field) {
+            $value = trim((string) ($params[$field] ?? ''));
+            if ($value !== '') {
+                $body[$field] = $value;
+            }
         }
-        if (isset($params['mediaUrl']) && trim((string) $params['mediaUrl']) !== '') {
-            $body['mediaUrl'] = trim((string) $params['mediaUrl']);
-        }
-        if (isset($params['mediaFilename']) && trim((string) $params['mediaFilename']) !== '') {
-            $body['mediaFilename'] = trim((string) $params['mediaFilename']);
-        }
-
-        $url = $this->baseUrl
-            . '/v1/sessions/'
-            . rawurlencode($this->sessionId)
-            . '/send';
-
-        $response = $this->http->post(
-            $url,
-            [
-                'Authorization' => 'Bearer ' . $this->apiKey,
-                'Content-Type' => 'application/json',
-                'Accept' => 'application/json',
-            ],
-            json_encode($body, JSON_THROW_ON_ERROR),
-            $this->timeoutSeconds,
-        );
-
-        $payload = self::parseJsonBody($response->body, $response->statusCode);
-
-        if ($response->statusCode < 200 || $response->statusCode >= 300) {
-            throw new WalandException(self::normalizeErrorBody($response->statusCode, $payload));
+        foreach (['location', 'contact', 'poll'] as $field) {
+            if (!empty($params[$field])) {
+                $body[$field] = $params[$field];
+            }
         }
 
-        return $payload;
+        $headers = isset($params['idempotencyKey'])
+            ? ['Idempotency-Key' => trim($params['idempotencyKey'])]
+            : [];
+
+        return $this->transport->post($this->sessionPath . '/send', $body, $headers);
     }
 
     /**
+     * Check whether a phone number has a WhatsApp account.
+     *
      * @param array{number: string}|string $params
      *
-     * @return array<string, mixed>
+     * @return array<string, mixed> `exists` and `jid`
      */
     public function checkNumber(array|string $params): array
     {
-        if (is_string($params)) {
-            $params = ['number' => $params];
-        }
+        $number = is_string($params) ? $params : ($params['number'] ?? null);
+        Validator::assertNonEmpty($number, 'number');
 
-        MessageValidator::validateCheckNumber($params);
-
-        $url = $this->baseUrl
-            . '/v1/sessions/'
-            . rawurlencode($this->sessionId)
-            . '/check-number';
-
-        $response = $this->http->post(
-            $url,
-            [
-                'Authorization' => 'Bearer ' . $this->apiKey,
-                'Content-Type' => 'application/json',
-                'Accept' => 'application/json',
-            ],
-            json_encode(['number' => trim((string) $params['number'])], JSON_THROW_ON_ERROR),
-            $this->timeoutSeconds,
+        return $this->transport->post(
+            $this->sessionPath . '/check-whatsapp-number',
+            ['phone' => trim($number)],
         );
-
-        $payload = self::parseJsonBody($response->body, $response->statusCode);
-
-        if ($response->statusCode < 200 || $response->statusCode >= 300) {
-            throw new WalandException(self::normalizeErrorBody($response->statusCode, $payload));
-        }
-
-        return $payload;
     }
 
     /**
-     * @return array<string, mixed>
-     */
-    private static function parseJsonBody(string $body, int $statusCode): array
-    {
-        if ($body === '') {
-            return [];
-        }
-
-        try {
-            $decoded = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
-            if (!is_array($decoded)) {
-                return [
-                    'statusCode' => $statusCode,
-                    'message' => $body,
-                    'error' => 'Error',
-                ];
-            }
-
-            return $decoded;
-        } catch (\JsonException) {
-            return [
-                'statusCode' => $statusCode,
-                'message' => $body,
-                'error' => 'Error',
-            ];
-        }
-    }
-
-    /**
-     * @param array<string, mixed> $payload
+     * Start a verification that the user completes by sending you a WhatsApp message.
      *
-     * @return array{statusCode: int, message: string|string[], error?: string}
+     * @param array{
+     *   brandIdentifier: string,
+     *   lang: 'bn'|'en',
+     *   expectedPhone: string,
+     *   reference?: string
+     * } $params
+     *
+     * @return array<string, mixed> `id`, `status`, `waLink`, `expiresAt` and `reference`
      */
-    private static function normalizeErrorBody(int $status, array $payload): array
+    public function startReverseOtp(array $params): array
     {
-        if (isset($payload['statusCode'])) {
-            return [
-                'statusCode' => (int) ($payload['statusCode'] ?? $status),
-                'message' => $payload['message'] ?? self::statusMessage($status),
-                'error' => isset($payload['error']) ? (string) $payload['error'] : null,
-            ];
+        foreach (['brandIdentifier', 'lang', 'expectedPhone'] as $field) {
+            Validator::assertNonEmpty($params[$field] ?? null, $field);
         }
 
-        $message = $payload['message'] ?? self::statusMessage($status);
-
-        return [
-            'statusCode' => $status,
-            'message' => is_string($message) ? $message : self::statusMessage($status),
-            'error' => 'Error',
-        ];
+        return $this->transport->post($this->sessionPath . '/reverse-otp', $params);
     }
 
-    private static function statusMessage(int $status): string
+    /**
+     * Get a verification's status. The API allows one check every 2 seconds.
+     *
+     * @return array<string, mixed> `status`, `failureReason`, `phone` and more
+     */
+    public function getReverseOtp(string $id): array
     {
-        return "Request failed with status {$status}";
+        Validator::assertNonEmpty($id, 'id');
+
+        return $this->transport->get(
+            $this->sessionPath . '/reverse-otp/' . rawurlencode(trim($id)),
+        );
     }
 }

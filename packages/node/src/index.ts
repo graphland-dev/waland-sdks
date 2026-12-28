@@ -1,12 +1,31 @@
 export { WalandClient } from "./client.js";
+export { WalandManager } from "./manager.js";
 export { WalandError, WalandValidationError } from "./errors.js";
 export {
   type CheckNumberParams,
   type CheckNumberResult,
+  type ConnectLink,
+  type CreateConnectLinkParams,
+  type CreateSessionParams,
+  type CreateWebhookParams,
   DEFAULT_BASE_URL,
+  type MessageContact,
+  type MessageLocation,
+  type MessagePoll,
+  type MessageType,
+  type OtpLang,
+  type ReverseOtp,
+  type ReverseOtpFailureReason,
+  type ReverseOtpStatus,
   type SendMessageParams,
   type SendMessageResult,
+  type Session,
+  type SessionStatus,
   type SmsLogStatus,
+  type StartReverseOtpParams,
+  type StartReverseOtpResult,
   type WalandApiErrorBody,
   type WalandClientOptions,
+  type Webhook,
+  type WebhookEvent,
 } from "./types";
