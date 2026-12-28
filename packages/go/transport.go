@@ -15,7 +15,7 @@ import (
 )
 
 // sdkVersion must match node/package.json. `sdks:release` checks it.
-const sdkVersion = "0.2.2"
+const sdkVersion = "0.3.0"
 
 // transport sends API requests for both Client and Manager.
 type transport struct {

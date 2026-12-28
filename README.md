@@ -10,6 +10,9 @@ Official client libraries for the [Waland WhatsApp API](https://api.waland.dev).
 | PHP | `waland/waland` | [`php`](./packages/php) |
 | Go | `github.com/graphland-dev/waland-sdks/packages/go` | [`go`](./packages/go) |
 | Rust | `waland` | [`rust`](./packages/rust) |
+| Python | `waland` | [`python`](./packages/python) |
+| C# | `Waland` | [`csharp`](./packages/csharp) |
+| Java | `dev.waland:waland` | [`java`](./packages/java) |
 
 ## Credentials
 
@@ -103,4 +106,68 @@ async fn main() {
 }
 ```
 
-See [Node](./packages/node/README.md), [PHP](./packages/php/README.md), [Go](./packages/go/README.md), and [Rust](./packages/rust/README.md) for everything they can do.
+## Python
+
+```bash
+pip install waland
+```
+
+```python
+import os
+
+from waland import WalandClient
+
+client = WalandClient(
+    os.environ["WALAND_API_KEY"],
+    os.environ["WALAND_SESSION_ID"],
+)
+
+result = client.send_message("8801712345678", text="Hello from Waland")
+
+print(result.status, result.message_id)
+```
+
+## C#
+
+```bash
+dotnet add package Waland
+```
+
+```csharp
+using Waland;
+
+var client = new WalandClient(
+    Environment.GetEnvironmentVariable("WALAND_API_KEY")!,
+    Environment.GetEnvironmentVariable("WALAND_SESSION_ID")!);
+
+var result = await client.SendMessageAsync(new()
+{
+    ChatId = "8801712345678",
+    Text = "Hello from Waland",
+});
+
+Console.WriteLine($"{result.Status} {result.MessageId}");
+```
+
+## Java
+
+```kotlin
+implementation("dev.waland:waland:0.3.0")
+```
+
+```java
+import dev.waland.SendMessageParams;
+import dev.waland.SendMessageResult;
+import dev.waland.WalandClient;
+
+WalandClient client =
+    new WalandClient(System.getenv("WALAND_API_KEY"), System.getenv("WALAND_SESSION_ID"));
+
+SendMessageResult result =
+    client.sendMessage(
+        SendMessageParams.to("8801712345678").text("Hello from Waland").build());
+
+System.out.println(result.status() + " " + result.messageId());
+```
+
+See [Node](./packages/node/README.md), [PHP](./packages/php/README.md), [Go](./packages/go/README.md), [Rust](./packages/rust/README.md), [Python](./packages/python/README.md), [C#](./packages/csharp/README.md), and [Java](./packages/java/README.md) for everything they can do.

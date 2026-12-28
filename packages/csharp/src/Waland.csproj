@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Works on .NET 8 and every later version. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Not every public name needs a comment. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <PackageId>Waland</PackageId>
+    <Version>0.3.0</Version>
+    <Authors>Waland</Authors>
+    <Description>Official .NET SDK for the Waland WhatsApp API</Description>
+    <PackageTags>waland;whatsapp;sdk</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://waland.dev/docs/sdks/csharp</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/graphland-dev/waland-sdks</RepositoryUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

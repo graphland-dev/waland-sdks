@@ -1,6 +1,6 @@
 {
   "name": "waland",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Official Node.js SDK for the Waland WhatsApp API",
   "author": "Waland <hi@waland.com>",
   "type": "module",

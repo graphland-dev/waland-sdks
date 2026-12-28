@@ -6,7 +6,7 @@ import {
 } from "./types.js";
 
 /** Must match package.json. `sdks:release` checks it. */
-export const SDK_VERSION = "0.2.2";
+export const SDK_VERSION = "0.3.0";
 
 export interface HttpRequest {
   method: "GET" | "POST";

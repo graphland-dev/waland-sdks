@@ -12,7 +12,7 @@ namespace Waland;
 final class Transport
 {
     /** Must match node/package.json. `sdks:release` checks it. */
-    public const VERSION = '0.2.2';
+    public const VERSION = '0.3.0';
 
     public const DEFAULT_BASE_URL = 'https://api.waland.dev';
 
