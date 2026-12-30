@@ -6,10 +6,10 @@ import {
 } from "./types.js";
 
 /** Must match package.json. `sdks:release` checks it. */
-export const SDK_VERSION = "0.3.0";
+export const SDK_VERSION = "0.4.0";
 
 export interface HttpRequest {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "DELETE";
   /** Path after the base URL, with its segments already encoded. */
   path: string;
   body?: unknown;

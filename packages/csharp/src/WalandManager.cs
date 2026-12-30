@@ -6,7 +6,7 @@ namespace Waland;
 /// </summary>
 /// <remarks>
 /// The API key needs the <c>sessions:manage</c> permission, and <c>webhooks:manage</c> for
-/// <see cref="CreateWebhookAsync"/>.
+/// the webhook methods.
 /// </remarks>
 public sealed class WalandManager
 {
@@ -65,4 +65,18 @@ public sealed class WalandManager
             webhook,
             cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Lists a session's webhooks, without their secrets.</summary>
+    public async Task<IReadOnlyList<Webhook>> ListWebhooksAsync(
+        string sessionId, CancellationToken cancellationToken = default) =>
+        await _transport.SendAsync<List<Webhook>>(
+            HttpMethod.Get, $"{Transport.SessionPath(sessionId)}/webhooks", null, cancellationToken)
+            .ConfigureAwait(false);
+
+    public async Task DeleteWebhookAsync(
+        string sessionId, string webhookId, CancellationToken cancellationToken = default) =>
+        await _transport.DeleteAsync(
+            $"{Transport.SessionPath(sessionId)}/webhooks/"
+                + Uri.EscapeDataString(Transport.Require(webhookId, nameof(webhookId))),
+            cancellationToken).ConfigureAwait(false);
 }

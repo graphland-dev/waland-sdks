@@ -10,6 +10,8 @@ import type {
   ReverseOtp,
   SendMessageParams,
   SendMessageResult,
+  SendOtpParams,
+  SendOtpResult,
   StartReverseOtpParams,
   StartReverseOtpResult,
   WalandClientOptions,
@@ -69,6 +71,27 @@ export class WalandClient {
         params.idempotencyKey === undefined
           ? undefined
           : { "Idempotency-Key": params.idempotencyKey.trim() },
+    });
+  }
+
+  /** Send a one-time code that you generated, in a ready-made message. */
+  async sendOtp(params: SendOtpParams): Promise<SendOtpResult> {
+    const { idempotencyKey, ...otp } = params;
+    assertNonEmpty(otp.chatId, "chatId");
+    assertNonEmpty(otp.otp, "otp");
+    assertNonEmpty(otp.brandIdentifier, "brandIdentifier");
+    if (idempotencyKey !== undefined) {
+      assertNonEmpty(idempotencyKey, "idempotencyKey");
+    }
+
+    return this.http.request<SendOtpResult>({
+      method: "POST",
+      path: `${sessionPath(this.sessionId)}/send-otp`,
+      body: { ...otp, chatId: otp.chatId.trim(), otp: otp.otp.trim() },
+      headers:
+        idempotencyKey === undefined
+          ? undefined
+          : { "Idempotency-Key": idempotencyKey.trim() },
     });
   }
 

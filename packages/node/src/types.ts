@@ -110,6 +110,26 @@ export interface SendMessageResult {
   createdAt: string;
 }
 
+export interface SendOtpParams {
+  /** Same formats as `SendMessageParams.chatId`. */
+  chatId: string;
+  /** The code to send, 4 to 8 digits. */
+  otp: string;
+  /** Brand name shown in the message, up to 50 characters. */
+  brandIdentifier: string;
+  lang: OtpLang;
+  /** Always use this message template (from 0). Random when omitted. */
+  templateIndex?: number;
+  /** Same as `SendMessageParams.idempotencyKey`. */
+  idempotencyKey?: string;
+}
+
+export interface SendOtpResult extends SendMessageResult {
+  /** The template that was used. */
+  templateIndex: number;
+  lang: OtpLang;
+}
+
 export interface CheckNumberParams {
   /** Phone number or `…@s.whatsapp.net` JID. Groups are not supported. */
   number: string;

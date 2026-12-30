@@ -12,7 +12,7 @@ namespace Waland;
 final class Transport
 {
     /** Must match node/package.json. `sdks:release` checks it. */
-    public const VERSION = '0.3.0';
+    public const VERSION = '0.4.0';
 
     public const DEFAULT_BASE_URL = 'https://api.waland.dev';
 
@@ -65,6 +65,11 @@ final class Transport
         $json = json_encode((object) $body, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
 
         return $this->send('POST', $path, $json, $headers + ['Content-Type' => 'application/json']);
+    }
+
+    public function delete(string $path): void
+    {
+        $this->send('DELETE', $path, null, []);
     }
 
     /**

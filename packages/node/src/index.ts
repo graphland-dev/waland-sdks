@@ -19,6 +19,8 @@ export {
   type ReverseOtpStatus,
   type SendMessageParams,
   type SendMessageResult,
+  type SendOtpParams,
+  type SendOtpResult,
   type Session,
   type SessionStatus,
   type SmsLogStatus,

@@ -1,5 +1,6 @@
 package dev.waland;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -7,7 +8,7 @@ import java.util.Map;
  * one session, so it also creates the first one.
  *
  * <p>The API key needs the {@code sessions:manage} permission, and {@code webhooks:manage} for
- * {@link #createWebhook}. Methods throw the same exceptions as {@link WalandClient}.
+ * the webhook methods. Methods throw the same exceptions as {@link WalandClient}.
  */
 public final class WalandManager {
   private final Transport transport;
@@ -61,5 +62,18 @@ public final class WalandManager {
     Transport.require(webhook.url(), "url");
     return transport.post(
         Transport.sessionPath(sessionId) + "/webhooks", webhook, null, Webhook.class);
+  }
+
+  /** Lists a session's webhooks, without their secrets. */
+  public List<Webhook> listWebhooks(String sessionId) {
+    return List.of(
+        transport.get(Transport.sessionPath(sessionId) + "/webhooks", Webhook[].class));
+  }
+
+  public void deleteWebhook(String sessionId, String webhookId) {
+    transport.delete(
+        Transport.sessionPath(sessionId)
+            + "/webhooks/"
+            + Transport.segment(webhookId, "webhookId"));
   }
 }

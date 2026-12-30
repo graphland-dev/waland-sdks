@@ -34,6 +34,24 @@ final class WalandManagerTest extends TestCase
         ], $sent);
     }
 
+    public function testListsAndDeletesWebhooks(): void
+    {
+        $http = new FakeHttpClient('[{"id":"w1"}]');
+        $webhooks = (new WalandManager('k', ['httpClient' => $http]))->listWebhooks('s 1');
+        $this->assertSame([['id' => 'w1']], $webhooks);
+        $this->assertSame('GET', $http->requests[0]['method']);
+        $this->assertSame('https://api.waland.dev/v1/sessions/s%201/webhooks', $http->requests[0]['url']);
+
+        $http = new FakeHttpClient('', 204);
+        $manager = new WalandManager('k', ['httpClient' => $http]);
+        $manager->deleteWebhook('s1', 'w/1');
+        $this->assertSame('DELETE', $http->requests[0]['method']);
+        $this->assertSame('https://api.waland.dev/v1/sessions/s1/webhooks/w%2F1', $http->requests[0]['url']);
+
+        $this->expectException(WalandValidationException::class);
+        $manager->deleteWebhook('s1', ' ');
+    }
+
     public function testRejectsAnEmptySessionId(): void
     {
         $this->expectException(WalandValidationException::class);

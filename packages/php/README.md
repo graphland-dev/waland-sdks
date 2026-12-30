@@ -128,6 +128,22 @@ $client->sendMessage([
 
 A retry gets a `409` while the first request is still running, and a `422` if the key was already used for a different message.
 
+## `sendOtp($params)`
+
+Sends a one-time code in a ready-made message. You generate the code and check it yourself.
+
+```php
+$result = $client->sendOtp([
+    'chatId' => '8801712345678',
+    'otp' => '482913',
+    'brandIdentifier' => 'Acme',
+    'lang' => 'en', // or 'bn'
+]);
+echo $result['status'];
+```
+
+The code is 4 to 8 digits. Waland has several messages for each language and picks one at random; set `templateIndex` (from 0) to always use the same one. `idempotencyKey` works as in [safe retries](#safe-retries). The result is the same as for `sendMessage`, plus `templateIndex` and `lang`.
+
 ## `checkNumber($number)`
 
 Checks whether a phone number has a WhatsApp account. Takes a phone number, such as `01712345678` or `+8801712345678`. Groups are not supported.
@@ -183,9 +199,37 @@ $status = $manager->getSession($session['id'])['status'];
 
 Your client opens the link and scans the QR code; they don't need an account. The link lasts 30 minutes unless you set 5 to 1440 minutes, and a new link replaces the previous one. The session is connected when its status is `ready`.
 
-The webhook secret is returned only once, so store it. Each delivery has an `X-Waland-Signature` header: `sha256=` followed by the hex HMAC-SHA256 of the raw request body, keyed with that secret.
+The webhook secret is returned only once, so store it. You need it to [check webhook signatures](#webhook-signatures).
+
+You can also list and delete webhooks. The list has no secrets.
+
+```php
+$webhooks = $manager->listWebhooks($session['id']);
+$manager->deleteWebhook($session['id'], $webhooks[0]['id']);
+```
 
 To send from the new session, use `new WalandClient($apiKey, $session['id'])` with a key that has the `messages:send` permission.
+
+## Webhook signatures
+
+Anyone can send a request to your webhook URL, so check the `X-Waland-Signature` header before you trust it. Use the **raw** request body: parsed JSON gives a different signature.
+
+```php
+use Waland\WebhookSignature;
+
+$body = file_get_contents('php://input');
+$isValid = WebhookSignature::verify(
+    $body,
+    $_SERVER['HTTP_X_WALAND_SIGNATURE'] ?? null,
+    getenv('WALAND_WEBHOOK_SECRET'),
+);
+if (!$isValid) {
+    http_response_code(401);
+    exit;
+}
+
+$event = json_decode($body, true);
+```
 
 ## Errors
 

@@ -15,7 +15,7 @@ import (
 )
 
 // sdkVersion must match node/package.json. `sdks:release` checks it.
-const sdkVersion = "0.3.0"
+const sdkVersion = "0.4.0"
 
 // transport sends API requests for both Client and Manager.
 type transport struct {
@@ -54,7 +54,8 @@ func newTransport(apiKey string, options *ClientOptions) *transport {
 	}
 }
 
-// do sends payload as JSON (no body when nil) and decodes the response into result.
+// do sends payload as JSON (no body when nil) and decodes the response into
+// result, unless result is nil.
 func (t *transport) do(ctx context.Context, method, path string, payload interface{}, headers map[string]string, result interface{}) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -118,6 +119,9 @@ func (t *transport) do(ctx context.Context, method, path string, payload interfa
 		}
 	}
 
+	if result == nil {
+		return nil
+	}
 	return json.Unmarshal(responseBody, result)
 }
 

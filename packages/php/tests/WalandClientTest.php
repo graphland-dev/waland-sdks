@@ -177,4 +177,21 @@ final class WalandClientTest extends TestCase
             }
         }
     }
+
+    public function testSendsAnOtp(): void
+    {
+        $http = new FakeHttpClient();
+        $client = new WalandClient('waland_test_key', 's1', ['httpClient' => $http]);
+        $params = ['chatId' => '880', 'otp' => '048291', 'brandIdentifier' => 'Acme', 'lang' => 'en'];
+
+        $client->sendOtp($params + ['templateIndex' => 0, 'idempotencyKey' => 'login-829']);
+
+        $sent = $http->requests[0];
+        $this->assertSame('https://api.waland.dev/v1/sessions/s1/send-otp', $sent['url']);
+        $this->assertSame($params + ['templateIndex' => 0], json_decode($sent['body'], true));
+        $this->assertSame('login-829', $sent['headers']['Idempotency-Key']);
+
+        $this->expectException(WalandValidationException::class);
+        $client->sendOtp(['otp' => ' '] + $params);
+    }
 }

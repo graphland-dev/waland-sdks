@@ -233,6 +233,29 @@ describe("WalandClient", () => {
     );
   });
 
+  it("sends an OTP", async () => {
+    const client = new WalandClient(API_KEY, SESSION_ID);
+    const params = {
+      chatId: "8801712345678",
+      otp: "048291",
+      brandIdentifier: "Acme",
+      lang: "en" as const,
+      templateIndex: 0,
+    };
+
+    await client.sendOtp({ ...params, idempotencyKey: "login-829" });
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = vi.mocked(fetch).mock.calls[0]!;
+    expect(String(url)).toMatch(/\/send-otp$/);
+    expect(JSON.parse(String(init?.body))).toEqual(params);
+    expect(init?.headers).toMatchObject({ "Idempotency-Key": "login-829" });
+
+    await expect(client.sendOtp({ ...params, otp: " " })).rejects.toThrow(
+      WalandValidationError,
+    );
+  });
+
   it("starts a reverse OTP", async () => {
     const client = new WalandClient(API_KEY, SESSION_ID);
     const params = {

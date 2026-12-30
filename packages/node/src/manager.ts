@@ -15,7 +15,7 @@ import type {
  * numbers. Not tied to one session, so it also creates the first one.
  *
  * The API key needs the `sessions:manage` permission, and `webhooks:manage`
- * for `createWebhook`.
+ * for the webhook methods.
  */
 export class WalandManager {
   private readonly http: HttpClient;
@@ -71,6 +71,26 @@ export class WalandManager {
       method: "POST",
       path: `${sessionPath(sessionId)}/webhooks`,
       body: params,
+    });
+  }
+
+  /** List a session's webhooks, without their secrets. */
+  async listWebhooks(sessionId: string): Promise<Webhook[]> {
+    assertNonEmpty(sessionId, "sessionId");
+
+    return this.http.request<Webhook[]>({
+      method: "GET",
+      path: `${sessionPath(sessionId)}/webhooks`,
+    });
+  }
+
+  async deleteWebhook(sessionId: string, webhookId: string): Promise<void> {
+    assertNonEmpty(sessionId, "sessionId");
+    assertNonEmpty(webhookId, "webhookId");
+
+    await this.http.request<unknown>({
+      method: "DELETE",
+      path: `${sessionPath(sessionId)}/webhooks/${encodeURIComponent(webhookId.trim())}`,
     });
   }
 }

@@ -3,6 +3,7 @@ package waland
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -11,7 +12,7 @@ import (
 // one.
 //
 // The API key needs the sessions:manage permission, and webhooks:manage for
-// CreateWebhook.
+// the webhook methods.
 type Manager struct {
 	transport *transport
 }
@@ -85,4 +86,31 @@ func (m *Manager) CreateWebhook(ctx context.Context, sessionID string, params Cr
 	}
 
 	return result, nil
+}
+
+// ListWebhooks returns a session's webhooks, without their secrets.
+func (m *Manager) ListWebhooks(ctx context.Context, sessionID string) ([]Webhook, error) {
+	if err := requireNonEmpty(sessionID, "sessionId"); err != nil {
+		return nil, err
+	}
+
+	var result []Webhook
+	if err := m.transport.do(ctx, http.MethodGet, sessionPath(sessionID)+"/webhooks", nil, nil, &result); err != nil {
+		return nil, err
+	}
+
+	return result, nil
+}
+
+func (m *Manager) DeleteWebhook(ctx context.Context, sessionID, webhookID string) error {
+	if err := requireNonEmpty(sessionID, "sessionId"); err != nil {
+		return err
+	}
+	if err := requireNonEmpty(webhookID, "webhookId"); err != nil {
+		return err
+	}
+
+	path := sessionPath(sessionID) + "/webhooks/" + url.PathEscape(strings.TrimSpace(webhookID))
+
+	return m.transport.do(ctx, http.MethodDelete, path, nil, nil, nil)
 }

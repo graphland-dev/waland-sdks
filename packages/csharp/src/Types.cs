@@ -1,6 +1,6 @@
 namespace Waland;
 
-/// <summary>Languages of the message a user sends for Reverse OTP.</summary>
+/// <summary>Languages of the OTP and Reverse OTP messages.</summary>
 public static class OtpLang
 {
     public const string Bn = "bn";
@@ -86,6 +86,27 @@ public sealed record MessagePoll
     public bool? AllowMultipleAnswers { get; init; }
 }
 
+public sealed record SendOtpParams
+{
+    /// <summary>Same formats as <see cref="SendMessageParams.ChatId"/>.</summary>
+    public required string ChatId { get; init; }
+
+    /// <summary>The code to send, 4 to 8 digits.</summary>
+    public required string Otp { get; init; }
+
+    /// <summary>Brand name shown in the message, up to 50 characters.</summary>
+    public required string BrandIdentifier { get; init; }
+
+    /// <summary><see cref="OtpLang.Bn"/> or <see cref="OtpLang.En"/>.</summary>
+    public required string Lang { get; init; }
+
+    /// <summary>Always use this message template (from 0). Random when not set.</summary>
+    public int? TemplateIndex { get; init; }
+
+    /// <summary>Same as <see cref="SendMessageParams.IdempotencyKey"/>.</summary>
+    public string? IdempotencyKey { get; init; }
+}
+
 public sealed record StartReverseOtpParams
 {
     /// <summary>Brand name shown in the message the user sends.</summary>
@@ -118,7 +139,7 @@ public sealed record CreateWebhookParams
 
 // Results. Statuses are plain strings, so a new one never breaks old code.
 
-public sealed record SendMessageResult
+public record SendMessageResult
 {
     public string Id { get; init; } = "";
     public string SessionId { get; init; } = "";
@@ -148,6 +169,14 @@ public sealed record SendMessageResult
     public DateTimeOffset? ReadAt { get; init; }
 
     public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record SendOtpResult : SendMessageResult
+{
+    /// <summary>The message template that was used.</summary>
+    public int TemplateIndex { get; init; }
+
+    public string Lang { get; init; } = "";
 }
 
 public sealed record CheckNumberResult

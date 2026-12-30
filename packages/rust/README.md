@@ -145,6 +145,22 @@ client
 
 A retry gets a `409` while the first request is still running, and a `422` if the key was already used for a different message.
 
+## `send_otp(params)`
+
+Sends a one-time code in a ready-made message. You generate the code and check it yourself.
+
+```rust
+use waland::{OtpLang, SendOtpParams};
+
+let result = client
+    // or OtpLang::Bn
+    .send_otp(SendOtpParams::new("8801712345678", "482913", "Acme", OtpLang::En))
+    .await?;
+println!("{:?}", result.message.status);
+```
+
+The code is 4 to 8 digits. Waland has several messages for each language and picks one at random; set `template_index` (from 0) to always use the same one. `idempotency_key` works as in [safe retries](#safe-retries). `result.message` is the same as the result of `send_message`; `template_index` and `lang` are next to it.
+
 ## `check_number(params)`
 
 Checks whether a phone number has a WhatsApp account.
@@ -215,9 +231,31 @@ println!("{:?}", session.status);
 
 Your client opens the link and scans the QR code; they don't need an account. The link lasts 30 minutes unless you set 5 to 1440 minutes, and a new link replaces the previous one. The session is connected when its status is `ready`.
 
-The webhook secret is returned only once, so store it. Each delivery has an `X-Waland-Signature` header: `sha256=` followed by the hex HMAC-SHA256 of the raw request body, keyed with that secret.
+The webhook secret is returned only once, so store it. You need it to [check webhook signatures](#webhook-signatures).
+
+You can also list and delete webhooks. The list has no secrets.
+
+```rust
+let webhooks = manager.list_webhooks(&session.id).await?;
+manager.delete_webhook(&session.id, &webhooks[0].id).await?;
+```
 
 To send from the new session, use `WalandClient::new(api_key, session.id, None)` with a key that has the `messages:send` permission.
+
+## Webhook signatures
+
+Anyone can send a request to your webhook URL, so check the `X-Waland-Signature` header before you trust it. Use the **raw** request body: parsed JSON gives a different signature.
+
+```rust
+// `body` is the raw request body as bytes, and `signature` the header's value,
+// or "" when it is missing.
+let secret = std::env::var("WALAND_WEBHOOK_SECRET")?;
+if !waland::verify_webhook_signature(&body, signature, &secret) {
+    // answer with a 401
+}
+```
+
+It returns `false` if the secret is empty.
 
 ## Errors
 

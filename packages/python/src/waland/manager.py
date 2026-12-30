@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import Optional, Sequence
+from typing import List, Optional, Sequence
 
-from ._http import HttpClient, require, session_path, without_none
+from ._http import HttpClient, require, segment, session_path, without_none
 from .types import DEFAULT_BASE_URL, ConnectLink, Session, Webhook, WebhookEvent
 
 
@@ -11,7 +11,7 @@ class WalandManager:
     numbers. Not tied to one session, so it also creates the first one.
 
     The API key needs the ``sessions:manage`` permission, and
-    ``webhooks:manage`` for ``create_webhook``.
+    ``webhooks:manage`` for the webhook methods.
     """
 
     def __init__(
@@ -73,4 +73,13 @@ class WalandManager:
                     "secret": secret,
                 }
             ),
+        )
+
+    def list_webhooks(self, session_id: str) -> List[Webhook]:
+        """List a session's webhooks, without their secrets."""
+        return self._http.request_list(Webhook, f"{session_path(session_id)}/webhooks")
+
+    def delete_webhook(self, session_id: str, webhook_id: str) -> None:
+        self._http.delete(
+            f"{session_path(session_id)}/webhooks/{segment(webhook_id, 'webhook_id')}"
         )

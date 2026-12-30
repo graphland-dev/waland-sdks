@@ -137,6 +137,27 @@ type SendMessageResult struct {
 	CreatedAt      string       `json:"createdAt"`
 }
 
+type SendOTPParams struct {
+	// ChatID takes the same formats as SendMessageParams.ChatID.
+	ChatID string `json:"chatId"`
+	// OTP is the code to send, 4 to 8 digits.
+	OTP string `json:"otp"`
+	// BrandIdentifier is the brand name shown in the message, up to 50 characters.
+	BrandIdentifier string  `json:"brandIdentifier"`
+	Lang            OTPLang `json:"lang"`
+	// TemplateIndex always uses this message template (from 0). Random when nil.
+	TemplateIndex *int `json:"templateIndex,omitempty"`
+	// IdempotencyKey works as in SendMessageParams.
+	IdempotencyKey string `json:"-"`
+}
+
+type SendOTPResult struct {
+	SendMessageResult
+	// TemplateIndex is the message template that was used.
+	TemplateIndex int     `json:"templateIndex"`
+	Lang          OTPLang `json:"lang"`
+}
+
 type CheckNumberParams struct {
 	// Number is a phone number or an @s.whatsapp.net JID. Groups are not supported.
 	Number string

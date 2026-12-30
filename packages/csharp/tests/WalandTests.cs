@@ -144,6 +144,65 @@ public class WalandTests
     }
 
     [Fact]
+    public async Task SendsAnOtp()
+    {
+        _api.Answer = """{"id":"l1","status":"sent","templateIndex":3,"lang":"en"}""";
+        SendOtpParams otp = new()
+        {
+            ChatId = "880",
+            Otp = "048291",
+            BrandIdentifier = "Acme",
+            Lang = OtpLang.En,
+            TemplateIndex = 0,
+            IdempotencyKey = "login-829",
+        };
+        var result = await _client.SendOtpAsync(otp, Token);
+        _api.AssertSent(
+            "POST",
+            "https://api.waland.dev/v1/sessions/s%201/send-otp",
+            """{"chatId":"880","otp":"048291","brandIdentifier":"Acme","lang":"en","templateIndex":0}""");
+        Assert.Equal(["login-829"], _api.Request!.Headers.GetValues("Idempotency-Key"));
+        Assert.Equal(("l1", 3, "en"), (result.Id, result.TemplateIndex, result.Lang));
+
+        await Assert.ThrowsAsync<WalandValidationException>(
+            () => _client.SendOtpAsync(otp with { Otp = " " }, Token));
+    }
+
+    [Fact]
+    public async Task ListsAndDeletesWebhooks()
+    {
+        const string webhooks = "https://api.waland.dev/v1/sessions/s%201/webhooks";
+        _api.Answer = """[{"id":"w1","hasSecret":true}]""";
+        var webhook = Assert.Single(await _manager.ListWebhooksAsync("s 1", Token));
+        _api.AssertSent("GET", webhooks, null);
+        Assert.Equal(("w1", null), (webhook.Id, webhook.Secret));
+
+        (_api.Status, _api.Answer) = (204, "");
+        await _manager.DeleteWebhookAsync("s 1", "w/1", Token);
+        _api.AssertSent("DELETE", $"{webhooks}/w%2F1", null);
+        await Assert.ThrowsAsync<WalandValidationException>(
+            () => _manager.DeleteWebhookAsync("s 1", " ", Token));
+    }
+
+    [Fact]
+    public void AcceptsOnlyTheRightWebhookSignature()
+    {
+        const string secret = "whsec_0123456789abcdef";
+        const string body = """{"event":"message.received","text":"হ্যালো"}""";
+        const string signature = "sha256=d90f9d7ed635f8a68fa7008f0c6cdeea87e15b80a3600d0031bb3e48ce769305";
+
+        Assert.True(WebhookSignature.Verify(body, signature, secret));
+        Assert.True(WebhookSignature.Verify(Encoding.UTF8.GetBytes(body), signature, secret));
+        Assert.False(WebhookSignature.Verify(body + " ", signature, secret));
+        Assert.False(WebhookSignature.Verify(body, signature, "another secret"));
+        foreach (var wrong in new[] { null, "", "sha256=", signature[7..], signature + "0" })
+        {
+            Assert.False(WebhookSignature.Verify(body, wrong, secret));
+        }
+        Assert.Throws<WalandValidationException>(() => WebhookSignature.Verify(body, signature, ""));
+    }
+
+    [Fact]
     public async Task ManagesSessions()
     {
         const string sessions = "https://api.waland.dev/v1/sessions";

@@ -14,11 +14,13 @@ from .types import (
     OtpLang,
     ReverseOtp,
     SendMessageResult,
+    SendOtpResult,
     Session,
     StartReverseOtpResult,
     Webhook,
     WebhookEvent,
 )
+from .webhooks import verify_webhook_signature
 
 __all__ = [
     "DEFAULT_BASE_URL",
@@ -30,6 +32,7 @@ __all__ = [
     "OtpLang",
     "ReverseOtp",
     "SendMessageResult",
+    "SendOtpResult",
     "Session",
     "StartReverseOtpResult",
     "WalandClient",
@@ -39,4 +42,5 @@ __all__ = [
     "Webhook",
     "WebhookEvent",
     "__version__",
+    "verify_webhook_signature",
 ]

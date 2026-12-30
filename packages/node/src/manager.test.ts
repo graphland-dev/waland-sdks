@@ -85,6 +85,36 @@ describe("WalandManager", () => {
     );
   });
 
+  it("lists webhooks", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('[{"id":"hook-1"}]'));
+
+    const webhooks = await new WalandManager(API_KEY).listWebhooks("session 1");
+
+    expect(webhooks).toEqual([{ id: "hook-1" }]);
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api.waland.dev/v1/sessions/session%201/webhooks",
+      expect.objectContaining({ method: "GET", body: undefined }),
+    );
+  });
+
+  it("deletes a webhook", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const manager = new WalandManager(API_KEY);
+
+    await expect(
+      manager.deleteWebhook("session-1", "hook/1"),
+    ).resolves.toBeUndefined();
+
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api.waland.dev/v1/sessions/session-1/webhooks/hook%2F1",
+      expect.objectContaining({ method: "DELETE", body: undefined }),
+    );
+    // An empty ID would address the whole list.
+    await expect(manager.deleteWebhook("session-1", " ")).rejects.toThrow(
+      WalandValidationError,
+    );
+  });
+
   it("rejects an empty session ID", async () => {
     await expect(new WalandManager(API_KEY).getSession("")).rejects.toThrow(
       WalandValidationError,

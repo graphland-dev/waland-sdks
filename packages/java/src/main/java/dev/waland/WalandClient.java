@@ -1,5 +1,6 @@
 package dev.waland;
 
+import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -24,6 +25,24 @@ public final class WalandClient {
   public SendMessageResult sendMessage(SendMessageParams message) {
     return transport.post(
         path + "/send", message, message.idempotencyKey, SendMessageResult.class);
+  }
+
+  /** Sends a one-time code that you generated, in a ready-made message. */
+  public SendOtpResult sendOtp(SendOtpParams otp) {
+    Map<String, Object> body = new HashMap<>();
+    body.put("chatId", Transport.require(otp.chatId(), "chatId"));
+    body.put("otp", Transport.require(otp.otp(), "otp"));
+    body.put("brandIdentifier", Transport.require(otp.brandIdentifier(), "brandIdentifier"));
+    body.put("lang", otp.lang());
+    if (otp.templateIndex() != null) {
+      body.put("templateIndex", otp.templateIndex());
+    }
+    String key = otp.idempotencyKey();
+    return transport.post(
+        path + "/send-otp",
+        body,
+        key == null ? null : Transport.require(key, "idempotencyKey"),
+        SendOtpResult.class);
   }
 
   /** Checks whether a phone number has a WhatsApp account. Not for groups. */

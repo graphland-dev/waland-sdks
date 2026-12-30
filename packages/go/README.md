@@ -137,6 +137,25 @@ client.SendMessage(ctx, waland.SendMessageParams{
 
 A retry gets a `409` while the first request is still running, and a `422` if the key was already used for a different message.
 
+## `SendOTP(ctx, params)`
+
+Sends a one-time code in a ready-made message. You generate the code and check it yourself.
+
+```go
+result, err := client.SendOTP(ctx, waland.SendOTPParams{
+    ChatID:          "8801712345678",
+    OTP:             "482913",
+    BrandIdentifier: "Acme",
+    Lang:            waland.OTPLangEN, // or OTPLangBN
+})
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(result.Status)
+```
+
+The code is 4 to 8 digits. Waland has several messages for each language and picks one at random; set `TemplateIndex` (from 0) to always use the same one. `IdempotencyKey` works as in [safe retries](#safe-retries). The result is the same as for `SendMessage`, plus `TemplateIndex` and `Lang`.
+
 ## `CheckNumber(ctx, params)`
 
 Checks whether a phone number has a WhatsApp account.
@@ -217,9 +236,41 @@ session, err = manager.GetSession(ctx, session.ID)
 
 Your client opens the link and scans the QR code; they don't need an account. The link lasts 30 minutes unless you set 5 to 1440 minutes, and a new link replaces the previous one. The session is connected when its status is `ready`.
 
-The webhook secret is returned only once, so store it. Each delivery has an `X-Waland-Signature` header: `sha256=` followed by the hex HMAC-SHA256 of the raw request body, keyed with that secret.
+The webhook secret is returned only once, so store it. You need it to [check webhook signatures](#webhook-signatures).
+
+You can also list and delete webhooks. The list has no secrets.
+
+```go
+webhooks, err := manager.ListWebhooks(ctx, session.ID)
+if err != nil {
+    log.Fatal(err)
+}
+err = manager.DeleteWebhook(ctx, session.ID, webhooks[0].ID)
+```
 
 To send from the new session, use `waland.NewClient(apiKey, session.ID, nil)` with a key that has the `messages:send` permission.
+
+## Webhook signatures
+
+Anyone can send a request to your webhook URL, so check the `X-Waland-Signature` header before you trust it. Use the **raw** request body: parsed JSON gives a different signature.
+
+```go
+http.HandleFunc("/webhooks/waland", func(w http.ResponseWriter, r *http.Request) {
+    body, err := io.ReadAll(r.Body)
+    if err != nil {
+        w.WriteHeader(http.StatusBadRequest)
+        return
+    }
+    if !waland.VerifyWebhookSignature(body, r.Header.Get("X-Waland-Signature"), os.Getenv("WALAND_WEBHOOK_SECRET")) {
+        w.WriteHeader(http.StatusUnauthorized)
+        return
+    }
+
+    fmt.Println(string(body))
+})
+```
+
+It returns `false` if the secret is empty.
 
 ## Errors
 

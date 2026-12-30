@@ -131,6 +131,22 @@ client.send_message(
 
 A retry gets a `409` while the first request is still running, and a `422` if the key was already used for a different message.
 
+## `send_otp(chat_id, otp, ...)`
+
+Sends a one-time code in a ready-made message. You generate the code and check it yourself.
+
+```python
+result = client.send_otp(
+    "8801712345678",
+    "482913",
+    brand_identifier="Acme",
+    lang="en",  # or "bn"
+)
+print(result.status)
+```
+
+The code is 4 to 8 digits. Waland has several messages for each language and picks one at random; set `template_index` (from 0) to always use the same one. `idempotency_key` works as in [safe retries](#safe-retries). The result is the same as for `send_message`, plus `template_index` and `lang`.
+
 ## `check_number(number)`
 
 Checks whether a phone number has a WhatsApp account. Takes a phone number, such as `01712345678` or `+8801712345678`. Groups are not supported.
@@ -186,9 +202,40 @@ status = manager.get_session(session.id).status
 
 Your client opens the link and scans the QR code; they don't need an account. The link lasts 30 minutes unless you set 5 to 1440 minutes, and a new link replaces the previous one. The session is connected when its status is `ready`.
 
-The webhook secret is returned only once, so store it. Each delivery has an `X-Waland-Signature` header: `sha256=` followed by the hex HMAC-SHA256 of the raw request body, keyed with that secret.
+The webhook secret is returned only once, so store it. You need it to [check webhook signatures](#webhook-signatures).
+
+You can also list and delete webhooks. The list has no secrets.
+
+```python
+webhooks = manager.list_webhooks(session.id)
+manager.delete_webhook(session.id, webhooks[0].id)
+```
 
 To send from the new session, use `WalandClient(api_key, session.id)` with a key that has the `messages:send` permission.
+
+## Webhook signatures
+
+Anyone can send a request to your webhook URL, so check the `X-Waland-Signature` header before you trust it. Use the **raw** request body: parsed JSON gives a different signature.
+
+```python
+from flask import Flask, request
+from waland import verify_webhook_signature
+
+app = Flask(__name__)
+
+
+@app.post("/webhooks/waland")
+def waland_webhook():
+    if not verify_webhook_signature(
+        request.get_data(),
+        request.headers.get("X-Waland-Signature"),
+        os.environ["WALAND_WEBHOOK_SECRET"],
+    ):
+        return "", 401
+
+    print(request.get_json()["event"])
+    return "", 200
+```
 
 ## Errors
 

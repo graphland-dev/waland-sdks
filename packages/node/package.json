@@ -1,6 +1,6 @@
 {
   "name": "waland",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Official Node.js SDK for the Waland WhatsApp API",
   "author": "Waland <hi@waland.com>",
   "type": "module",
@@ -17,13 +17,23 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./webhooks": {
+      "import": {
+        "types": "./dist/webhooks.d.ts",
+        "default": "./dist/webhooks.js"
+      },
+      "require": {
+        "types": "./dist/webhooks.d.cts",
+        "default": "./dist/webhooks.cjs"
+      }
     }
   },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsup src/index.ts --format cjs,esm --dts --clean",
+    "build": "tsup src/index.ts src/webhooks.ts --format cjs,esm --dts --clean --splitting",
     "test": "vitest run",
     "test:watch": "vitest",
     "prepublishOnly": "npm run build"
@@ -41,6 +51,7 @@
     "access": "public"
   },
   "devDependencies": {
+    "@types/node": "^18.19.130",
     "tsup": "^8.4.0",
     "typescript": "^5.8.3",
     "vitest": "^3.1.4"

@@ -14,6 +14,7 @@ from waland import (
     WalandManager,
     WalandValidationError,
     __version__,
+    verify_webhook_signature,
 )
 
 SENT = {
@@ -58,7 +59,7 @@ class ApiTest(unittest.TestCase):
                 except OSError:
                     pass  # the timeout test hung up
 
-            do_GET = do_POST = handle_request
+            do_GET = do_POST = do_DELETE = handle_request
 
             def log_message(self, *args):
                 pass
@@ -192,6 +193,31 @@ class ClientTest(ApiTest):
         )
         self.assertEqual((result.exists, result.jid), (False, None))
 
+    def test_sends_an_otp(self):
+        self.answer(201, {**SENT, "templateIndex": 0, "lang": "en"})
+        result = self.client.send_otp(
+            "880",
+            "048291",
+            brand_identifier="Acme",
+            lang="en",
+            template_index=0,
+            idempotency_key="login-829",
+        )
+        self.assert_sent(
+            "POST",
+            "/v1/sessions/s%201/send-otp",
+            {
+                "chatId": "880",
+                "otp": "048291",
+                "brandIdentifier": "Acme",
+                "lang": "en",
+                "templateIndex": 0,
+            },
+        )
+        self.assertEqual((result.template_index, result.lang), (0, "en"))
+        with self.assertRaises(WalandValidationError):
+            self.client.send_otp("880", " ", brand_identifier="Acme", lang="en")
+
     def test_reverse_otp(self):
         self.answer(201, {"id": "o/1", "waLink": "https://wa.me/1"})
         started = self.client.start_reverse_otp(
@@ -241,6 +267,48 @@ class ManagerTest(ApiTest):
             {"url": "https://example.com", "events": ["message.read"]},
         )
         self.assertEqual((webhook.secret, webhook.events), ("shh", ["message.read"]))
+
+
+    def test_lists_and_deletes_webhooks(self):
+        self.answer(200, [{"id": "w1", "url": "https://x", "hasSecret": True}])
+        (webhook,) = self.manager.list_webhooks("s 1")
+        self.assert_sent("GET", "/v1/sessions/s%201/webhooks")
+        self.assertEqual((webhook.id, webhook.secret), ("w1", None))
+
+        self.answer(204, "")
+        self.assertIsNone(self.manager.delete_webhook("s1", "w/1"))
+        self.assert_sent("DELETE", "/v1/sessions/s1/webhooks/w%2F1")
+        with self.assertRaises(WalandValidationError):
+            self.manager.delete_webhook("s1", " ")
+
+
+class SignatureTest(unittest.TestCase):
+    SECRET = "whsec_0123456789abcdef"
+    BODY = '{"event":"message.received","text":"হ্যালো"}'
+    SIGNATURE = (
+        "sha256=d90f9d7ed635f8a68fa7008f0c6cdeea87e15b80a3600d0031bb3e48ce769305"
+    )
+
+    def test_accepts_only_the_right_signature(self):
+        for body in (self.BODY, self.BODY.encode()):
+            self.assertIs(
+                verify_webhook_signature(body, self.SIGNATURE, self.SECRET), True
+            )
+        for body, signature, secret in [
+            (self.BODY + " ", self.SIGNATURE, self.SECRET),
+            (self.BODY, self.SIGNATURE, "another secret"),
+            (self.BODY, None, self.SECRET),
+            (self.BODY, "", self.SECRET),
+            (self.BODY, self.SIGNATURE[7:], self.SECRET),
+            (self.BODY, self.SIGNATURE + "0", self.SECRET),
+            (self.BODY, "sha256=é", self.SECRET),
+        ]:
+            with self.subTest(signature=signature):
+                self.assertIs(verify_webhook_signature(body, signature, secret), False)
+
+    def test_rejects_an_empty_secret(self):
+        with self.assertRaises(WalandValidationError):
+            verify_webhook_signature(self.BODY, self.SIGNATURE, "")
 
 
 class ErrorTest(ApiTest):

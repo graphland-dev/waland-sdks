@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 from dataclasses import fields
 from datetime import datetime
-from typing import Any, Dict, Optional, Type, TypeVar
+from typing import Any, Dict, List, Optional, Type, TypeVar
 from urllib.parse import quote
 
 from ._version import __version__
@@ -40,6 +40,27 @@ class HttpClient:
         body: Optional[Dict[str, Any]] = None,
         headers: Optional[Dict[str, str]] = None,
     ) -> T:
+        payload = self._send(method, path, body, headers)
+        if not isinstance(payload, dict):
+            raise _not_json(payload)
+        return _parse(result, payload)
+
+    def request_list(self, item: Type[T], path: str) -> List[T]:
+        payload = self._send("GET", path)
+        if not isinstance(payload, list):
+            raise _not_json(payload)
+        return [_parse(item, value) for value in payload]
+
+    def delete(self, path: str) -> None:
+        self._send("DELETE", path)
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        body: Optional[Dict[str, Any]] = None,
+        headers: Optional[Dict[str, str]] = None,
+    ) -> Any:
         request = urllib.request.Request(
             self._base_url + path,
             method=method,
@@ -73,11 +94,7 @@ class HttpClient:
         payload = _decode(raw)
         if not 200 <= status < 300:
             raise _api_error(status, payload)
-        if not isinstance(payload, dict):
-            raise WalandError(
-                status, "The API sent a response that is not JSON", body=payload
-            )
-        return _parse(result, payload)
+        return payload
 
 
 def require(value: Optional[str], field: str) -> str:
@@ -137,6 +154,10 @@ def _decode(raw: bytes) -> Any:
         return json.loads(text) if text else {}
     except ValueError:
         return text
+
+
+def _not_json(payload: Any) -> WalandError:
+    return WalandError(200, "The API sent a response that is not JSON", body=payload)
 
 
 def _api_error(status: int, payload: Any) -> WalandError:

@@ -46,6 +46,29 @@ internal sealed class Transport
         CancellationToken cancellationToken,
         string? idempotencyKey = null)
     {
+        var (status, text) = await ExchangeAsync(method, path, body, cancellationToken, idempotencyKey)
+            .ConfigureAwait(false);
+        try
+        {
+            return JsonSerializer.Deserialize<T>(text, Json) ?? throw new JsonException();
+        }
+        catch (JsonException exception)
+        {
+            throw new WalandException(
+                status, "The API sent a response this SDK can't read", null, text, exception);
+        }
+    }
+
+    public async Task DeleteAsync(string path, CancellationToken cancellationToken) =>
+        await ExchangeAsync(HttpMethod.Delete, path, null, cancellationToken, null).ConfigureAwait(false);
+
+    private async Task<(int Status, string Text)> ExchangeAsync(
+        HttpMethod method,
+        string path,
+        object? body,
+        CancellationToken cancellationToken,
+        string? idempotencyKey)
+    {
         using var request = new HttpRequestMessage(method, _baseUrl + path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
         request.Headers.Accept.ParseAdd("application/json");
@@ -87,15 +110,7 @@ internal sealed class Transport
             throw ApiError(status, text);
         }
 
-        try
-        {
-            return JsonSerializer.Deserialize<T>(text, Json) ?? throw new JsonException();
-        }
-        catch (JsonException exception)
-        {
-            throw new WalandException(
-                status, "The API sent a response this SDK can't read", null, text, exception);
-        }
+        return (status, text);
     }
 
     /// <summary>The trimmed value, which must not be empty.</summary>

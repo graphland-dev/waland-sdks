@@ -188,6 +188,54 @@ class WalandTest {
   }
 
   @Test
+  void sendsAnOtp() {
+    answer = "{\"id\":\"l1\",\"status\":\"sent\",\"templateIndex\":3,\"lang\":\"en\"}";
+    SendOtpResult result =
+        client.sendOtp(new SendOtpParams("880", "048291", "Acme", OtpLang.EN, 0, "login-829"));
+    assertSent(
+        "POST /v1/sessions/s%201/send-otp",
+        "{\"chatId\":\"880\",\"otp\":\"048291\",\"brandIdentifier\":\"Acme\","
+            + "\"lang\":\"en\",\"templateIndex\":0}");
+    assertEquals("login-829", headers.getFirst("Idempotency-Key"));
+    assertEquals("l1", result.id());
+    assertEquals(3, result.templateIndex());
+    assertThrows(
+        WalandValidationException.class,
+        () -> client.sendOtp(new SendOtpParams("880", " ", "Acme", OtpLang.EN)));
+  }
+
+  @Test
+  void listsAndDeletesWebhooks() {
+    answer = "[{\"id\":\"w1\",\"hasSecret\":true}]";
+    List<Webhook> webhooks = manager.listWebhooks("s 1");
+    assertSent("GET /v1/sessions/s%201/webhooks", null);
+    assertEquals("w1", webhooks.get(0).id());
+
+    answer = "";
+    manager.deleteWebhook("s 1", "w/1");
+    assertSent("DELETE /v1/sessions/s%201/webhooks/w%2F1", null);
+    assertThrows(WalandValidationException.class, () -> manager.deleteWebhook("s1", " "));
+  }
+
+  @Test
+  void acceptsOnlyTheRightWebhookSignature() {
+    String secret = "whsec_0123456789abcdef";
+    String body = "{\"event\":\"message.received\",\"text\":\"হ্যালো\"}";
+    String signature =
+        "sha256=d90f9d7ed635f8a68fa7008f0c6cdeea87e15b80a3600d0031bb3e48ce769305";
+
+    assertTrue(WebhookSignature.verify(body, signature, secret));
+    assertEquals(false, WebhookSignature.verify(body + " ", signature, secret));
+    assertEquals(false, WebhookSignature.verify(body, signature, "another secret"));
+    for (String wrong :
+        new String[] {null, "", "sha256=", signature.substring(7), signature + "0"}) {
+      assertEquals(false, WebhookSignature.verify(body, wrong, secret));
+    }
+    assertThrows(
+        WalandValidationException.class, () -> WebhookSignature.verify(body, signature, ""));
+  }
+
+  @Test
   void managesSessions() {
     answer = "{\"id\":\"s1\",\"status\":\"ready\",\"pushName\":\"Shop\"}";
     assertEquals("Shop", manager.createSession("client-a").pushName());

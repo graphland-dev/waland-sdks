@@ -133,6 +133,23 @@ await client.SendMessageAsync(new()
 
 A retry gets a `409` while the first request is still running, and a `422` if the key was already used for a different message.
 
+## `SendOtpAsync(otp)`
+
+Sends a one-time code in a ready-made message. You generate the code and check it yourself.
+
+```csharp
+var sent = await client.SendOtpAsync(new()
+{
+    ChatId = "8801712345678",
+    Otp = "482913",
+    BrandIdentifier = "Acme",
+    Lang = OtpLang.En, // or OtpLang.Bn
+});
+Console.WriteLine(sent.Status);
+```
+
+The code is 4 to 8 digits. Waland has several messages for each language and picks one at random; set `TemplateIndex` (from 0) to always use the same one. `IdempotencyKey` works as in [safe retries](#safe-retries). The result is the same as for `SendMessageAsync`, plus `TemplateIndex` and `Lang`.
+
 ## `CheckNumberAsync(number)`
 
 Checks whether a phone number has a WhatsApp account. Takes a phone number, such as `01712345678` or `+8801712345678`. Groups are not supported.
@@ -189,9 +206,39 @@ var status = (await manager.GetSessionAsync(session.Id)).Status;
 
 Your client opens the link and scans the QR code; they don't need an account. The link lasts 30 minutes unless you set 5 to 1440 minutes, and a new link replaces the previous one. The session is connected when its status is `ready`.
 
-The webhook secret is returned only once, so store it. Each delivery has an `X-Waland-Signature` header: `sha256=` followed by the hex HMAC-SHA256 of the raw request body, keyed with that secret.
+The webhook secret is returned only once, so store it. You need it to [check webhook signatures](#webhook-signatures).
+
+You can also list and delete webhooks. The list has no secrets.
+
+```csharp
+var webhooks = await manager.ListWebhooksAsync(session.Id);
+await manager.DeleteWebhookAsync(session.Id, webhooks[0].Id);
+```
 
 To send from the new session, use `new WalandClient(apiKey, session.Id)` with a key that has the `messages:send` permission.
+
+## Webhook signatures
+
+Anyone can send a request to your webhook URL, so check the `X-Waland-Signature` header before you trust it. Use the **raw** request body: parsed JSON gives a different signature.
+
+```csharp
+app.MapPost("/webhooks/waland", async (HttpRequest request) =>
+{
+    using var reader = new StreamReader(request.Body);
+    var body = await reader.ReadToEndAsync();
+    var isValid = WebhookSignature.Verify(
+        body,
+        request.Headers["X-Waland-Signature"],
+        Environment.GetEnvironmentVariable("WALAND_WEBHOOK_SECRET")!);
+    if (!isValid)
+    {
+        return Results.Unauthorized();
+    }
+
+    Console.WriteLine(body);
+    return Results.Ok();
+});
+```
 
 ## Errors
 

@@ -1,5 +1,7 @@
+use hmac::{Hmac, Mac};
 use reqwest::Url;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use sha2::Sha256;
 use std::time::Duration;
 use thiserror::Error;
 
@@ -28,7 +30,7 @@ pub enum MessageType {
     Unknown,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum OtpLang {
     Bn,
@@ -288,6 +290,64 @@ pub struct SendMessageResult {
     /// Stays `None` if the recipient turned off read receipts.
     pub read_at: Option<String>,
     pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct SendOtpParams {
+    /// Same formats as [`SendMessageParams::chat_id`].
+    pub chat_id: String,
+    /// The code to send, 4 to 8 digits.
+    pub otp: String,
+    /// Brand name shown in the message, up to 50 characters.
+    pub brand_identifier: String,
+    pub lang: OtpLang,
+    /// Always use this message template (from 0). Random when omitted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub template_index: Option<u32>,
+    /// Same as [`Message::idempotency_key`].
+    #[serde(skip)]
+    pub idempotency_key: Option<String>,
+}
+
+impl SendOtpParams {
+    pub fn new(
+        chat_id: impl Into<String>,
+        otp: impl Into<String>,
+        brand_identifier: impl Into<String>,
+        lang: OtpLang,
+    ) -> Self {
+        Self {
+            chat_id: chat_id.into(),
+            otp: otp.into(),
+            brand_identifier: brand_identifier.into(),
+            lang,
+            template_index: None,
+            idempotency_key: None,
+        }
+    }
+
+    pub fn template_index(mut self, index: u32) -> Self {
+        self.template_index = Some(index);
+        self
+    }
+
+    pub fn idempotency_key(mut self, key: impl Into<String>) -> Self {
+        self.idempotency_key = Some(key.into());
+        self
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct SendOtpResult {
+    #[serde(flatten)]
+    pub message: SendMessageResult,
+    /// The message template that was used.
+    pub template_index: u32,
+    pub lang: OtpLang,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -691,6 +751,27 @@ impl WalandClient {
         self.transport.send(request).await
     }
 
+    /// Send a one-time code that you generated, in a ready-made message.
+    pub async fn send_otp(&self, params: SendOtpParams) -> Result<SendOtpResult, WalandError> {
+        assert_non_empty(&params.chat_id, "chatId")?;
+        assert_non_empty(&params.otp, "otp")?;
+        assert_non_empty(&params.brand_identifier, "brandIdentifier")?;
+
+        let body = SendOtpParams {
+            chat_id: params.chat_id.trim().to_string(),
+            otp: params.otp.trim().to_string(),
+            ..params
+        };
+        let path = format!("{}/send-otp", session_path(&self.session_id));
+        let mut request = self.transport.post_request(&path, &body);
+        if let Some(key) = &body.idempotency_key {
+            assert_non_empty(key, "idempotencyKey")?;
+            request = request.header("Idempotency-Key", key.trim());
+        }
+
+        self.transport.send(request).await
+    }
+
     pub async fn check_number(
         &self,
         params: CheckNumberParams,
@@ -735,7 +816,7 @@ impl WalandClient {
 /// numbers. Not tied to one session, so it also creates the first one.
 ///
 /// The API key needs the `sessions:manage` permission, and `webhooks:manage` for
-/// [`create_webhook`](Self::create_webhook).
+/// the webhook methods.
 #[derive(Debug, Clone)]
 pub struct WalandManager {
     transport: Transport,
@@ -800,6 +881,72 @@ impl WalandManager {
 
         self.transport.post(&path, &params).await
     }
+
+    /// List a session's webhooks, without their secrets.
+    pub async fn list_webhooks(&self, session_id: &str) -> Result<Vec<Webhook>, WalandError> {
+        assert_non_empty(session_id, "sessionId")?;
+
+        self.transport
+            .get(&format!("{}/webhooks", session_path(session_id)))
+            .await
+    }
+
+    pub async fn delete_webhook(
+        &self,
+        session_id: &str,
+        webhook_id: &str,
+    ) -> Result<(), WalandError> {
+        assert_non_empty(session_id, "sessionId")?;
+        assert_non_empty(webhook_id, "webhookId")?;
+
+        let path = format!(
+            "{}/webhooks/{}",
+            session_path(session_id),
+            urlencoding::encode(webhook_id.trim())
+        );
+
+        self.transport
+            .send::<serde::de::IgnoredAny>(self.transport.http.delete(self.transport.url(&path)))
+            .await?;
+        Ok(())
+    }
+}
+
+/// Check that a webhook delivery came from Waland.
+///
+/// `raw_body` is the body exactly as received, because re-encoded JSON gives
+/// another signature. `signature` is the `X-Waland-Signature` header, or an empty
+/// string when it is missing. `secret` is the webhook's signing secret. Answer with
+/// a 401 when this returns `false`.
+///
+/// An empty secret is always `false`, because anyone can sign with it.
+pub fn verify_webhook_signature(raw_body: &[u8], signature: &str, secret: &str) -> bool {
+    if secret.trim().is_empty() {
+        return false;
+    }
+    let Some(received) = signature.strip_prefix("sha256=").and_then(decode_hex) else {
+        return false;
+    };
+    let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(secret.as_bytes()) else {
+        return false;
+    };
+    mac.update(raw_body);
+    // Compares in constant time.
+    mac.verify_slice(&received).is_ok()
+}
+
+fn decode_hex(text: &str) -> Option<Vec<u8>> {
+    if text.len() % 2 != 0 {
+        return None;
+    }
+    text.as_bytes()
+        .chunks(2)
+        .map(|pair| {
+            let high = char::from(pair[0]).to_digit(16)?;
+            let low = char::from(pair[1]).to_digit(16)?;
+            u8::try_from(high * 16 + low).ok()
+        })
+        .collect()
 }
 
 /// Prefix of every endpoint that belongs to a session.
@@ -1425,5 +1572,112 @@ mod tests {
             webhook.events,
             [WebhookEvent::SessionConnected, WebhookEvent::Unknown]
         );
+    }
+
+    #[test]
+    fn accepts_only_the_right_webhook_signature() {
+        let secret = "whsec_0123456789abcdef";
+        let body = r#"{"event":"message.received","text":"হ্যালো"}"#;
+        let signature = "sha256=d90f9d7ed635f8a68fa7008f0c6cdeea87e15b80a3600d0031bb3e48ce769305";
+        let verify = |body: &str, signature: &str, secret: &str| {
+            verify_webhook_signature(body.as_bytes(), signature, secret)
+        };
+
+        assert!(verify(body, signature, secret));
+        assert!(!verify(&format!("{body} "), signature, secret));
+        assert!(!verify(body, signature, "another secret"));
+        assert!(!verify(body, signature, ""));
+        for wrong in [
+            "",
+            "sha256=",
+            "sha256=é",
+            &signature[7..],
+            &signature[..signature.len() - 2],
+            &format!("{signature}00"),
+        ] {
+            assert!(!verify(body, wrong, secret), "accepted {wrong}");
+        }
+    }
+
+    #[tokio::test]
+    async fn sends_an_otp() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(POST)
+                .path("/v1/sessions/session-abc123/send-otp")
+                .header("idempotency-key", "login-829")
+                .json_body(serde_json::json!({
+                    "chatId": "880",
+                    "otp": "048291",
+                    "brandIdentifier": "Acme",
+                    "lang": "en",
+                    "templateIndex": 0
+                }));
+            then.status(201).json_body(serde_json::json!({
+                "id": "log-id",
+                "sessionId": SESSION_ID,
+                "organizationId": "org-id",
+                "chatId": "880@s.whatsapp.net",
+                "type": "text",
+                "status": "sent",
+                "createdAt": "2026-05-24T10:00:00.000Z",
+                "templateIndex": 0,
+                "lang": "en"
+            }));
+        });
+        let client = WalandClient::new(API_KEY, SESSION_ID, options(&server)).unwrap();
+
+        let result = client
+            .send_otp(
+                SendOtpParams::new("880", "048291", "Acme", OtpLang::En)
+                    .template_index(0)
+                    .idempotency_key("login-829"),
+            )
+            .await
+            .unwrap();
+
+        mock.assert();
+        assert_eq!(result.message.id, "log-id");
+        assert_eq!((result.template_index, result.lang), (0, OtpLang::En));
+        assert!(matches!(
+            client
+                .send_otp(SendOtpParams::new("880", " ", "Acme", OtpLang::En))
+                .await,
+            Err(WalandError::Validation(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn lists_and_deletes_webhooks() {
+        let server = MockServer::start();
+        server.mock(|when, then| {
+            when.method(GET).path("/v1/sessions/session-1/webhooks");
+            then.status(200).json_body(serde_json::json!([{
+                "id": "hook-1",
+                "url": "https://example.com",
+                "label": null,
+                "enabled": true,
+                "events": ["message.read"],
+                "hasSecret": true,
+                "secretPrefix": "whsec_01"
+            }]));
+        });
+        let delete = server.mock(|when, then| {
+            when.method(httpmock::Method::DELETE)
+                .path("/v1/sessions/session-1/webhooks/hook-1");
+            then.status(204);
+        });
+        let manager = WalandManager::new(API_KEY, options(&server)).unwrap();
+
+        let webhooks = manager.list_webhooks("session-1").await.unwrap();
+        assert_eq!(webhooks[0].id, "hook-1");
+        assert_eq!(webhooks[0].secret, None);
+
+        manager.delete_webhook("session-1", "hook-1").await.unwrap();
+        delete.assert();
+        assert!(matches!(
+            manager.delete_webhook("session-1", " ").await,
+            Err(WalandError::Validation(_))
+        ));
     }
 }

@@ -14,6 +14,7 @@ from .types import (
     OtpLang,
     ReverseOtp,
     SendMessageResult,
+    SendOtpResult,
     StartReverseOtpResult,
 )
 
@@ -85,13 +86,46 @@ class WalandClient:
                 }
             )
         )
-        headers = (
-            None
-            if idempotency_key is None
-            else {"Idempotency-Key": require(idempotency_key, "idempotency_key")}
-        )
         return self._http.request(
-            SendMessageResult, "POST", f"{self._path}/send", body, headers
+            SendMessageResult,
+            "POST",
+            f"{self._path}/send",
+            body,
+            _idempotency(idempotency_key),
+        )
+
+    def send_otp(
+        self,
+        chat_id: str,
+        otp: str,
+        *,
+        brand_identifier: str,
+        lang: OtpLang,
+        template_index: Optional[int] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> SendOtpResult:
+        """Send a one-time code that you generated, in a ready-made message.
+
+        otp: 4 to 8 digits, as a string so that leading zeros are kept.
+        brand_identifier: Brand name shown in the message, up to 50 characters.
+        template_index: Always use this message template (from 0). Random when
+            omitted.
+        idempotency_key: Same as in ``send_message``.
+        """
+        return self._http.request(
+            SendOtpResult,
+            "POST",
+            f"{self._path}/send-otp",
+            without_none(
+                {
+                    "chatId": require(chat_id, "chat_id"),
+                    "otp": require(otp, "otp"),
+                    "brandIdentifier": require(brand_identifier, "brand_identifier"),
+                    "lang": lang,
+                    "templateIndex": template_index,
+                }
+            ),
+            _idempotency(idempotency_key),
         )
 
     def check_number(self, number: str) -> CheckNumberResult:
@@ -136,6 +170,10 @@ class WalandClient:
         return self._http.request(
             ReverseOtp, "GET", f"{self._path}/reverse-otp/{segment(id, 'id')}"
         )
+
+
+def _idempotency(key: Optional[str]) -> Optional[Dict[str, str]]:
+    return None if key is None else {"Idempotency-Key": require(key, "idempotency_key")}
 
 
 def _trimmed(value: Optional[str]) -> Optional[str]:

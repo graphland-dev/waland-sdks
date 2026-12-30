@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
 /** Sends API requests for both {@link WalandClient} and {@link WalandManager}. */
 final class Transport {
   /** Must match pom.xml. {@code sdks:release} checks it. */
-  static final String SDK_VERSION = "0.3.0";
+  static final String SDK_VERSION = "0.4.0";
 
   static final HttpClient SHARED_CLIENT = HttpClient.newHttpClient();
 
@@ -73,6 +73,10 @@ final class Transport {
     return send(request, result);
   }
 
+  void delete(String path) {
+    exchange(request(path).DELETE());
+  }
+
   private HttpRequest.Builder request(String path) {
     return HttpRequest.newBuilder(URI.create(baseUrl + path))
         .header("Authorization", "Bearer " + apiKey)
@@ -81,13 +85,8 @@ final class Transport {
   }
 
   private <T> T send(HttpRequest.Builder request, Class<T> result) {
-    HttpResponse<String> response = exchange(request.build());
-    int status = response.statusCode();
+    HttpResponse<String> response = exchange(request);
     String body = response.body();
-
-    if (status < 200 || status >= 300) {
-      throw apiError(status, body);
-    }
 
     T value = null;
     JsonParseException cause = null;
@@ -98,12 +97,22 @@ final class Transport {
     }
     if (value == null) {
       throw new WalandException(
-          status, "The API sent a response this SDK can't read", null, body, cause);
+          response.statusCode(), "The API sent a response this SDK can't read", null, body, cause);
     }
     return value;
   }
 
-  private HttpResponse<String> exchange(HttpRequest request) {
+  /** The response, which is always a success. */
+  private HttpResponse<String> exchange(HttpRequest.Builder request) {
+    HttpResponse<String> response = await(request.build());
+    int status = response.statusCode();
+    if (status < 200 || status >= 300) {
+      throw apiError(status, response.body());
+    }
+    return response;
+  }
+
+  private HttpResponse<String> await(HttpRequest request) {
     // HttpRequest.timeout() would stop counting once the headers are in.
     CompletableFuture<HttpResponse<String>> call =
         http.sendAsync(request, HttpResponse.BodyHandlers.ofString());

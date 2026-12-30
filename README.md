@@ -152,7 +152,7 @@ Console.WriteLine($"{result.Status} {result.MessageId}");
 ## Java
 
 ```kotlin
-implementation("dev.waland:waland:0.3.0")
+implementation("dev.waland:waland:0.4.0")
 ```
 
 ```java

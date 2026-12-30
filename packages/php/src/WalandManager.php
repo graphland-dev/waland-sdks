@@ -86,4 +86,26 @@ final class WalandManager
             $params,
         );
     }
+
+    /**
+     * List a session's webhooks, without their secrets.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listWebhooks(string $sessionId): array
+    {
+        Validator::assertNonEmpty($sessionId, 'sessionId');
+
+        return $this->transport->get(Transport::sessionPath($sessionId) . '/webhooks');
+    }
+
+    public function deleteWebhook(string $sessionId, string $webhookId): void
+    {
+        Validator::assertNonEmpty($sessionId, 'sessionId');
+        Validator::assertNonEmpty($webhookId, 'webhookId');
+
+        $this->transport->delete(
+            Transport::sessionPath($sessionId) . '/webhooks/' . rawurlencode(trim($webhookId)),
+        );
+    }
 }

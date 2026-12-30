@@ -55,6 +55,29 @@ public sealed class WalandClient
             NotEmpty(message.IdempotencyKey, "IdempotencyKey")).ConfigureAwait(false);
     }
 
+    /// <summary>Sends a one-time code that you generated, in a ready-made message.</summary>
+    public async Task<SendOtpResult> SendOtpAsync(
+        SendOtpParams otp, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(otp);
+
+        var body = new
+        {
+            chatId = Transport.Require(otp.ChatId, "ChatId"),
+            otp = Transport.Require(otp.Otp, "Otp"),
+            brandIdentifier = Transport.Require(otp.BrandIdentifier, "BrandIdentifier"),
+            lang = otp.Lang,
+            templateIndex = otp.TemplateIndex,
+        };
+
+        return await _transport.SendAsync<SendOtpResult>(
+            HttpMethod.Post,
+            $"{_path}/send-otp",
+            body,
+            cancellationToken,
+            NotEmpty(otp.IdempotencyKey, "IdempotencyKey")).ConfigureAwait(false);
+    }
+
     /// <summary>Checks whether a phone number has a WhatsApp account. Not for groups.</summary>
     public async Task<CheckNumberResult> CheckNumberAsync(
         string number, CancellationToken cancellationToken = default) =>

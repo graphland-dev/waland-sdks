@@ -70,6 +70,41 @@ final class WalandClient
     }
 
     /**
+     * Send a one-time code that you generated, in a ready-made message.
+     *
+     * @param array{
+     *   chatId: string,
+     *   otp: string,
+     *   brandIdentifier: string,
+     *   lang: 'bn'|'en',
+     *   templateIndex?: int|null,
+     *   idempotencyKey?: string|null
+     * } $params `otp` is 4 to 8 digits. `templateIndex` always uses that message template
+     *   (from 0); it is random when omitted
+     *
+     * @return array<string, mixed> The same as `sendMessage`, with `templateIndex` and `lang`
+     */
+    public function sendOtp(array $params): array
+    {
+        $body = [];
+        foreach (['chatId', 'otp', 'brandIdentifier', 'lang'] as $field) {
+            Validator::assertNonEmpty($params[$field] ?? null, $field);
+            $body[$field] = trim($params[$field]);
+        }
+        if (isset($params['templateIndex'])) {
+            $body['templateIndex'] = $params['templateIndex'];
+        }
+
+        $headers = [];
+        if (isset($params['idempotencyKey'])) {
+            Validator::assertNonEmpty($params['idempotencyKey'], 'idempotencyKey');
+            $headers['Idempotency-Key'] = trim($params['idempotencyKey']);
+        }
+
+        return $this->transport->post($this->sessionPath . '/send-otp', $body, $headers);
+    }
+
+    /**
      * Check whether a phone number has a WhatsApp account.
      *
      * @param array{number: string}|string $params

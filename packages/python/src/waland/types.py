@@ -71,6 +71,13 @@ class SendMessageResult:
 
 
 @dataclass(frozen=True)
+class SendOtpResult(SendMessageResult):
+    #: The message template that was used.
+    template_index: int
+    lang: str
+
+
+@dataclass(frozen=True)
 class CheckNumberResult:
     #: Whether the number has a WhatsApp account.
     exists: bool

@@ -74,6 +74,36 @@ func (c *Client) SendMessage(ctx context.Context, params SendMessageParams) (Sen
 	return result, nil
 }
 
+// SendOTP sends a one-time code that you generated, in a ready-made message.
+func (c *Client) SendOTP(ctx context.Context, params SendOTPParams) (SendOTPResult, error) {
+	params.ChatID = strings.TrimSpace(params.ChatID)
+	params.OTP = strings.TrimSpace(params.OTP)
+	if err := requireNonEmpty(params.ChatID, "chatId"); err != nil {
+		return SendOTPResult{}, err
+	}
+	if err := requireNonEmpty(params.OTP, "otp"); err != nil {
+		return SendOTPResult{}, err
+	}
+	if err := requireNonEmpty(params.BrandIdentifier, "brandIdentifier"); err != nil {
+		return SendOTPResult{}, err
+	}
+
+	headers := map[string]string{}
+	if params.IdempotencyKey != "" {
+		if err := requireNonEmpty(params.IdempotencyKey, "idempotencyKey"); err != nil {
+			return SendOTPResult{}, err
+		}
+		headers["Idempotency-Key"] = strings.TrimSpace(params.IdempotencyKey)
+	}
+
+	var result SendOTPResult
+	if err := c.transport.do(ctx, http.MethodPost, sessionPath(c.sessionID)+"/send-otp", params, headers, &result); err != nil {
+		return SendOTPResult{}, err
+	}
+
+	return result, nil
+}
+
 func (c *Client) CheckNumber(ctx context.Context, params CheckNumberParams) (CheckNumberResult, error) {
 	if err := validateCheckNumberParams(params); err != nil {
 		return CheckNumberResult{}, err

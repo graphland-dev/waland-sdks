@@ -9,7 +9,7 @@ Requires **Java 17+**. Works from Kotlin too. Its only dependency is Gson.
 Gradle:
 
 ```kotlin
-implementation("dev.waland:waland:0.3.0")
+implementation("dev.waland:waland:0.4.0")
 ```
 
 Maven:
@@ -18,7 +18,7 @@ Maven:
 <dependency>
   <groupId>dev.waland</groupId>
   <artifactId>waland</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
 </dependency>
 ```
 
@@ -139,6 +139,23 @@ client.sendMessage(
 
 A retry gets a `409` while the first request is still running, and a `422` if the key was already used for a different message.
 
+## `sendOtp(otp)`
+
+Sends a one-time code in a ready-made message. You generate the code and check it yourself.
+
+```java
+SendOtpResult sent =
+    client.sendOtp(
+        new SendOtpParams(
+            "8801712345678", // chatId
+            "482913", // otp
+            "Acme", // brand name shown to the user
+            OtpLang.EN)); // or OtpLang.BN
+System.out.println(sent.status());
+```
+
+The code is 4 to 8 digits. Waland has several messages for each language and picks one at random; set `templateIndex` (from 0) to always use the same one. `idempotencyKey` works as in [safe retries](#safe-retries). Both are extra arguments of `SendOtpParams`, and either can be `null`. The result is the same as for `sendMessage`, plus `templateIndex` and `lang`.
+
 ## `checkNumber(number)`
 
 Checks whether a phone number has a WhatsApp account. Takes a phone number, such as `01712345678` or `+8801712345678`. Groups are not supported.
@@ -195,9 +212,35 @@ String status = manager.getSession(session.id()).status();
 
 Your client opens the link and scans the QR code; they don't need an account. The link lasts 30 minutes unless you set 5 to 1440 minutes, and a new link replaces the previous one. The session is connected when its status is `ready`.
 
-The webhook secret is returned only once, so store it. Each delivery has an `X-Waland-Signature` header: `sha256=` followed by the hex HMAC-SHA256 of the raw request body, keyed with that secret.
+The webhook secret is returned only once, so store it. You need it to [check webhook signatures](#webhook-signatures).
+
+You can also list and delete webhooks. The list has no secrets.
+
+```java
+List<Webhook> webhooks = manager.listWebhooks(session.id());
+manager.deleteWebhook(session.id(), webhooks.get(0).id());
+```
 
 To send from the new session, use `new WalandClient(apiKey, session.id())` with a key that has the `messages:send` permission.
+
+## Webhook signatures
+
+Anyone can send a request to your webhook URL, so check the `X-Waland-Signature` header before you trust it. Use the **raw** request body: parsed JSON gives a different signature.
+
+```java
+// Spring Boot
+@PostMapping("/webhooks/waland")
+ResponseEntity<Void> walandWebhook(
+    @RequestBody byte[] body,
+    @RequestHeader(name = "X-Waland-Signature", required = false) String signature) {
+  if (!WebhookSignature.verify(body, signature, System.getenv("WALAND_WEBHOOK_SECRET"))) {
+    return ResponseEntity.status(401).build();
+  }
+
+  System.out.println(new String(body, StandardCharsets.UTF_8));
+  return ResponseEntity.ok().build();
+}
+```
 
 ## Errors
 
